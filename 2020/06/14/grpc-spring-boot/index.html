@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="1편에서 gRPC와 프로토콜 버퍼의 개념을 정리했고, 이번에는 proto 파일 하나로 Spring Boot 서버와 클라이언트를 만들어서 서로 호출하는 것까지 정리해 보겠습니다. proto 정의서비스와 메시지는 .proto 파일에 정의합니다. 이 파일이 서버와 클라이언트가 같이 사용하는 일종의 계약이 됩니다. 123456789101112131415161718">
+<meta property="og:type" content="article">
+<meta property="og:title" content="[gRPC]gRPC-2.Spring Boot에서 서버와 클라이언트 만들기">
+<meta property="og:url" content="https://doohong.github.io/2020/06/14/grpc-spring-boot/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="1편에서 gRPC와 프로토콜 버퍼의 개념을 정리했고, 이번에는 proto 파일 하나로 Spring Boot 서버와 클라이언트를 만들어서 서로 호출하는 것까지 정리해 보겠습니다. proto 정의서비스와 메시지는 .proto 파일에 정의합니다. 이 파일이 서버와 클라이언트가 같이 사용하는 일종의 계약이 됩니다. 123456789101112131415161718">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2020-06-14T01:30:00.000Z">
+<meta property="article:modified_time" content="2020-06-14T01:30:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Kotlin">
+<meta property="article:tag" content="Protocol Buffers">
+<meta property="article:tag" content="Spring Boot">
+<meta property="article:tag" content="gRPC">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2020/06/14/grpc-spring-boot/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2020/06/14/grpc-spring-boot/","path":"2020/06/14/grpc-spring-boot/","title":"[gRPC]gRPC-2.Spring Boot에서 서버와 클라이언트 만들기"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>[gRPC]gRPC-2.Spring Boot에서 서버와 클라이언트 만들기 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#proto-%EC%A0%95%EC%9D%98"><span class="nav-number">1.</span> <span class="nav-text">proto 정의</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%BD%94%EB%93%9C-%EC%83%9D%EC%84%B1"><span class="nav-number">2.</span> <span class="nav-text">코드 생성</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%84%9C%EB%B2%84-%EA%B5%AC%ED%98%84"><span class="nav-number">3.</span> <span class="nav-text">서버 구현</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%ED%81%B4%EB%9D%BC%EC%9D%B4%EC%96%B8%ED%8A%B8-%ED%98%B8%EC%B6%9C"><span class="nav-number">4.</span> <span class="nav-text">클라이언트 호출</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%83%81%ED%83%9C-%EC%BD%94%EB%93%9C"><span class="nav-number">5.</span> <span class="nav-text">상태 코드</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%A3%BC%EC%9D%98%EC%A0%90"><span class="nav-number">6.</span> <span class="nav-text">주의점</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%EC%B2%98%EB%A6%AC%ED%95%98%EC%A7%80-%EC%95%8A%EC%9D%80-%EC%98%88%EC%99%B8"><span class="nav-number">6.1.</span> <span class="nav-text">처리하지 않은 예외</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#deadline-%EA%B8%B0%EB%B3%B8%EA%B0%92"><span class="nav-number">6.2.</span> <span class="nav-text">deadline 기본값</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#blocking-%EC%8A%A4%ED%85%81%EA%B3%BC-%EC%8A%A4%EB%A0%88%EB%93%9C"><span class="nav-number">6.3.</span> <span class="nav-text">blocking 스텁과 스레드</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2020/06/14/grpc-spring-boot/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="[gRPC]gRPC-2.Spring Boot에서 서버와 클라이언트 만들기 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          [gRPC]gRPC-2.Spring Boot에서 서버와 클라이언트 만들기
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2020-06-14 10:30:00" itemprop="dateCreated datePublished" datetime="2020-06-14T10:30:00+09:00">2020-06-14</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/gRPC/" itemprop="url" rel="index"><span itemprop="name">gRPC</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2020/06/14/grpc-spring-boot/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2020/06/14/grpc-spring-boot/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><a href="/2019/12/07/grpc-summary/">1편</a>에서 gRPC와 프로토콜 버퍼의 개념을 정리했고, 이번에는 proto 파일 하나로 Spring Boot 서버와 클라이언트를 만들어서 서로 호출하는 것까지 정리해 보겠습니다.</p>
+<h2 id="proto-정의"><a href="#proto-정의" class="headerlink" title="proto 정의"></a>proto 정의</h2><p>서비스와 메시지는 <code>.proto</code> 파일에 정의합니다. 이 파일이 서버와 클라이언트가 같이 사용하는 일종의 계약이 됩니다.</p>
+<figure class="highlight protobuf"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line">syntax = <span class="string">&quot;proto3&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">package</span> member.v1;</span><br><span class="line"></span><br><span class="line"><span class="keyword">option</span> java_multiple_files = <span class="literal">true</span>;</span><br><span class="line"><span class="keyword">option</span> java_package = <span class="string">&quot;com.example.member.v1&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">service </span><span class="title class_">MemberService</span> &#123;</span><br><span class="line">  <span class="function"><span class="keyword">rpc</span> GetMember (GetMemberRequest) <span class="keyword">returns</span> (GetMemberResponse)</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">message </span><span class="title class_">GetMemberRequest</span> &#123;</span><br><span class="line">  <span class="type">int64</span> member_id = <span class="number">1</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">message </span><span class="title class_">GetMemberResponse</span> &#123;</span><br><span class="line">  <span class="type">int64</span> member_id = <span class="number">1</span>;</span><br><span class="line">  <span class="type">string</span> name = <span class="number">2</span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>1편에서 말했듯이 필드 뒤의 숫자는 값처럼 보이지만 필드 번호입니다. 직렬화된 데이터에는 필드 이름 대신 이 번호가 들어가기 때문에, 한 번 배포한 번호는 바꾸거나 다른 용도로 다시 사용하면 안 됩니다.</p>
+<h2 id="코드-생성"><a href="#코드-생성" class="headerlink" title="코드 생성"></a>코드 생성</h2><p>proto 파일은 <code>protoc</code> 컴파일러로 코드를 생성합니다. 저는 Gradle을 사용했기 때문에 protobuf 플러그인(<code>com.google.protobuf</code>)에 gRPC 플러그인(<code>protoc-gen-grpc-java</code>)을 등록해서 빌드할 때 코드가 생성되도록 했습니다. proto 파일은 서버와 클라이언트가 같이 사용하기 때문에 별도 저장소에 두고, 각 프로젝트에서는 git submodule로 가져와서 사용했습니다.</p>
+<p>위 proto 파일로 생성되는 코드는 크게 두 가지입니다.</p>
+<ul>
+<li>메시지 클래스 <code>GetMemberRequest</code>, <code>GetMemberResponse</code> : 불변 객체이고 <code>newBuilder()</code>로 생성합니다.</li>
+<li>서비스 클래스 <code>MemberServiceGrpc</code> : 서버에서 상속할 <code>MemberServiceImplBase</code>와 클라이언트용 스텁(stub)을 만드는 <code>newBlockingStub()</code>, <code>newFutureStub()</code>, <code>newStub()</code>이 들어 있습니다.</li>
+</ul>
+<p>스텁은 응답을 받는 방식에 따라 나뉩니다. blocking 스텁은 응답이 올 때까지 기다렸다가 결과를 반환하고, future 스텁은 <code>ListenableFuture</code>를 반환하고, 비동기 스텁은 <code>StreamObserver</code> 콜백으로 응답을 받습니다.</p>
+<p>프로젝트는 코틀린이었는데, 자바로 생성된 코드도 코틀린에서 그대로 사용할 수 있어서 생성 코드는 자바로 만들어 사용했습니다.</p>
+<h2 id="서버-구현"><a href="#서버-구현" class="headerlink" title="서버 구현"></a>서버 구현</h2><p>생성된 <code>ImplBase</code>를 상속해서 메서드를 구현합니다. 특이한 점은 메서드가 응답을 반환하지 않고 <code>StreamObserver</code>로 보낸다는 것입니다. 단순한 요청-응답(unary) 호출에서는 <code>onNext</code>로 응답을 한 번 보내고 <code>onCompleted</code>로 끝냅니다. 실패했을 때는 <code>onError</code>로 알려 주면 됩니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@GRpcService</span> <span class="comment">// LogNet 스타터의 어노테이션. 이 빈을 gRPC 서버에 등록한다</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">MemberGrpcService</span>(</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> memberReader: MemberReader,</span><br><span class="line">) : MemberServiceGrpc.MemberServiceImplBase() &#123;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">override</span> <span class="function"><span class="keyword">fun</span> <span class="title">getMember</span><span class="params">(</span></span></span><br><span class="line"><span class="params"><span class="function">        request: <span class="type">GetMemberRequest</span>,</span></span></span><br><span class="line"><span class="params"><span class="function">        responseObserver: <span class="type">StreamObserver</span>&lt;<span class="type">GetMemberResponse</span>&gt;,</span></span></span><br><span class="line"><span class="params"><span class="function">    )</span></span> &#123;</span><br><span class="line">        <span class="keyword">val</span> member = memberReader.find(request.memberId)</span><br><span class="line">        <span class="keyword">if</span> (member == <span class="literal">null</span>) &#123;</span><br><span class="line">            responseObserver.onError(</span><br><span class="line">                Status.NOT_FOUND</span><br><span class="line">                    .withDescription(<span class="string">&quot;member not found: <span class="subst">$&#123;request.memberId&#125;</span>&quot;</span>)</span><br><span class="line">                    .asRuntimeException()</span><br><span class="line">            )</span><br><span class="line">            <span class="keyword">return</span></span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="keyword">val</span> response = GetMemberResponse.newBuilder()</span><br><span class="line">            .setMemberId(member.id)</span><br><span class="line">            .setName(member.name)</span><br><span class="line">            .build()</span><br><span class="line">        responseObserver.onNext(response)</span><br><span class="line">        responseObserver.onCompleted()</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>grpc-java 자체에는 Spring 연동 기능이 없어서, 원래는 <code>ServerBuilder</code>에 포트와 서비스 구현체를 넘겨서 서버를 직접 띄워야 합니다. 이걸 대신 해 주는 게 Spring Boot용 gRPC 스타터입니다. 저는 LogNet의 grpc-spring-boot-starter(<code>io.github.lognet</code>)를 사용했고, 위 코드의 <code>@GRpcService</code>가 이 스타터에서 제공하는 어노테이션입니다. 이 어노테이션이 붙은 빈을 gRPC 서버에 등록하고 애플리케이션과 함께 띄워 줍니다. 포트는 <code>grpc.port</code>로 지정하고(기본값 6565) HTTP 포트와는 별개입니다.</p>
+<h2 id="클라이언트-호출"><a href="#클라이언트-호출" class="headerlink" title="클라이언트 호출"></a>클라이언트 호출</h2><p>클라이언트는 채널(<code>ManagedChannel</code>)을 만들고, 그 채널로 스텁을 만들어서 메서드를 호출합니다. 저는 채널과 blocking 스텁을 둘 다 빈으로 등록해 두고, 요청마다 같이 보내야 하는 헤더는 <code>MetadataUtils</code>로 만든 인터셉터를 스텁에 붙여서 넣었습니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Configuration</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">MemberClientConfig</span> &#123;</span><br><span class="line">    <span class="meta">@Bean(destroyMethod = <span class="string">&quot;shutdown&quot;</span>)</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">memberChannel</span><span class="params">()</span></span>: ManagedChannel =</span><br><span class="line">        ManagedChannelBuilder.forTarget(<span class="string">&quot;member-service:6565&quot;</span>)</span><br><span class="line">            .usePlaintext() <span class="comment">// TLS 없이 연결하는 예시</span></span><br><span class="line">            .build()</span><br><span class="line"></span><br><span class="line">    <span class="meta">@Bean</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">memberStub</span><span class="params">(memberChannel: <span class="type">ManagedChannel</span>)</span></span>: MemberServiceGrpc.MemberServiceBlockingStub &#123;</span><br><span class="line">        <span class="keyword">val</span> headers = Metadata().apply &#123;</span><br><span class="line">            put(Metadata.Key.of(<span class="string">&quot;x-client-name&quot;</span>, Metadata.ASCII_STRING_MARSHALLER), <span class="string">&quot;example-client&quot;</span>)</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="keyword">return</span> MemberServiceGrpc.newBlockingStub(memberChannel)</span><br><span class="line">            .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@Component</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">MemberClient</span>(</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> memberStub: MemberServiceGrpc.MemberServiceBlockingStub,</span><br><span class="line">) &#123;</span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">findName</span><span class="params">(memberId: <span class="type">Long</span>)</span></span>: String? &#123;</span><br><span class="line">        <span class="keyword">val</span> request = GetMemberRequest.newBuilder().setMemberId(memberId).build()</span><br><span class="line">        <span class="keyword">return</span> <span class="keyword">try</span> &#123;</span><br><span class="line">            memberStub.getMember(request).name</span><br><span class="line">        &#125; <span class="keyword">catch</span> (e: StatusRuntimeException) &#123;</span><br><span class="line">            <span class="keyword">if</span> (e.status.code == Status.Code.NOT_FOUND) <span class="literal">null</span> <span class="keyword">else</span> <span class="keyword">throw</span> e</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>채널은 커넥션을 관리하는 무거운 객체이고 스레드에 안전하기 때문에, 호출할 때마다 만들지 않고 빈으로 하나 만들어서 재사용하는 게 좋습니다. gRPC 공식 문서의 성능 가이드에서도 채널과 스텁은 가능하면 재사용하라고 권장하고 있습니다. 스텁도 스레드에 안전해서 빈 하나를 여러 곳에서 같이 사용해도 됩니다.</p>
+<h2 id="상태-코드"><a href="#상태-코드" class="headerlink" title="상태 코드"></a>상태 코드</h2><p>gRPC는 HTTP 상태 코드 대신 자체 상태 코드를 사용합니다. 0번 <code>OK</code>부터 16번 <code>UNAUTHENTICATED</code>까지 정해져 있고, blocking 스텁에서는 <code>OK</code>가 아닌 응답이 오면 <code>StatusRuntimeException</code>이 발생합니다. 자주 쓰는 것들만 정리하면 아래와 같습니다.</p>
+<table>
+<thead>
+<tr>
+<th>코드</th>
+<th>사용하는 경우</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>INVALID_ARGUMENT</code></td>
+<td>요청 값이 잘못된 경우</td>
+</tr>
+<tr>
+<td><code>NOT_FOUND</code></td>
+<td>대상이 없는 경우</td>
+</tr>
+<tr>
+<td><code>ALREADY_EXISTS</code></td>
+<td>만들려는 대상이 이미 있는 경우</td>
+</tr>
+<tr>
+<td><code>PERMISSION_DENIED</code>, <code>UNAUTHENTICATED</code></td>
+<td>권한이 없거나 인증되지 않은 경우</td>
+</tr>
+<tr>
+<td><code>DEADLINE_EXCEEDED</code></td>
+<td>정해진 시간 안에 끝나지 않은 경우</td>
+</tr>
+<tr>
+<td><code>UNAVAILABLE</code></td>
+<td>서버에 연결할 수 없는 경우</td>
+</tr>
+<tr>
+<td><code>INTERNAL</code>, <code>UNKNOWN</code></td>
+<td>서버 내부 오류, 분류되지 않은 오류</td>
+</tr>
+</tbody></table>
+<h2 id="주의점"><a href="#주의점" class="headerlink" title="주의점"></a>주의점</h2><h3 id="처리하지-않은-예외"><a href="#처리하지-않은-예외" class="headerlink" title="처리하지 않은 예외"></a>처리하지 않은 예외</h3><p>서버 메서드에서 예외가 그대로 던져지면 클라이언트는 <code>UNKNOWN</code>만 받게 됩니다. 예외 메시지도 전달되지 않습니다. 찾아보니 grpc-java 서버는 애플리케이션 코드에서 올라온 예외는 종류와 상관없이 <code>UNKNOWN</code>으로 호출을 닫는다고 합니다. 그래서 <code>Status.NOT_FOUND.asRuntimeException()</code>처럼 상태를 담은 예외라도 <code>onError</code>로 넘기지 않고 그냥 던지면 똑같이 <code>UNKNOWN</code>이 됩니다. 저는 서버 메서드에서 예외를 그대로 던지지 않고, 위 코드처럼 실패를 <code>Status</code>에 담아서 항상 <code>onError</code>로 넘기도록 했습니다. 메서드마다 반복하기 싫다면 서버 인터셉터에서 예외를 상태 코드로 변환하는 방법도 있습니다.</p>
+<h3 id="deadline-기본값"><a href="#deadline-기본값" class="headerlink" title="deadline 기본값"></a>deadline 기본값</h3><p>위 클라이언트 코드에는 deadline을 지정하지 않았는데, grpc-java는 deadline 기본값이 없어서 지정하지 않으면 클라이언트는 응답이 올 때까지 계속 기다린다고 합니다. 서버가 응답을 못 하는 상황이 생기면 호출한 쪽 스레드도 같이 묶이게 되기 때문에 <code>withDeadlineAfter</code>로 지정해 주는 게 좋습니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">memberStub.withDeadlineAfter(<span class="number">3</span>, TimeUnit.SECONDS) <span class="comment">// 호출할 때마다 붙인다</span></span><br><span class="line">    .getMember(request)</span><br></pre></td></tr></table></figure>
+
+<p><code>withDeadlineAfter</code>는 “호출한 시점부터 3초”처럼 시간을 재는 새로운 스텁을 반환합니다. 그래서 스텁 빈을 만들 때 미리 붙여 두면 그 시간이 지난 뒤의 호출은 전부 <code>DEADLINE_EXCEEDED</code>가 되기 때문에, 위 코드처럼 호출할 때마다 붙여야 합니다.</p>
+<h3 id="blocking-스텁과-스레드"><a href="#blocking-스텁과-스레드" class="headerlink" title="blocking 스텁과 스레드"></a>blocking 스텁과 스레드</h3><p><code>newBlockingStub</code>으로 만든 스텁은 응답이 올 때까지 호출한 스레드를 막고 있습니다. WebFlux처럼 스레드를 막으면 안 되는 환경에서는 future 스텁이나 비동기 스텁을 사용해야 합니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/gRPC/" rel="tag"># gRPC</a>
+              <a href="/tags/Protocol-Buffers/" rel="tag"># Protocol Buffers</a>
+              <a href="/tags/Spring-Boot/" rel="tag"># Spring Boot</a>
+              <a href="/tags/Kotlin/" rel="tag"># Kotlin</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2019/12/07/grpc-summary/" rel="prev" title="[gRPC]gRPC-1.개념">
+                  <i class="fa fa-angle-left"></i> [gRPC]gRPC-1.개념
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2021/09/20/spring-cloud-msa/" rel="next" title="Spring Cloud로 MSA 구성해 보기 (Eureka, Gateway, Config, Kafka)">
+                  Spring Cloud로 MSA 구성해 보기 (Eureka, Gateway, Config, Kafka) <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

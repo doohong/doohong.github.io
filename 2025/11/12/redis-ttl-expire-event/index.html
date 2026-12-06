@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="“일정 시간이 지나면 한 번 처리한다”는 요구사항을 배치 대신 Redis의 키 만료 이벤트로 구현한 적이 두 번 있습니다. 한 번은 포인트 잔액의 증감을 Redis에 모아 두었다가 한동안 증감이 없으면 잔액 테이블에 한 번에 반영하는 작업이었고, 다른 한 번은 유효기간이 지난 인증 데이터를 크론잡 없이 파기하는 작업이었습니다. 사용 방법 자체는 간단합니다.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점">
+<meta property="og:url" content="https://doohong.github.io/2025/11/12/redis-ttl-expire-event/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="“일정 시간이 지나면 한 번 처리한다”는 요구사항을 배치 대신 Redis의 키 만료 이벤트로 구현한 적이 두 번 있습니다. 한 번은 포인트 잔액의 증감을 Redis에 모아 두었다가 한동안 증감이 없으면 잔액 테이블에 한 번에 반영하는 작업이었고, 다른 한 번은 유효기간이 지난 인증 데이터를 크론잡 없이 파기하는 작업이었습니다. 사용 방법 자체는 간단합니다.">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2025-11-12T10:50:00.000Z">
+<meta property="article:modified_time" content="2025-11-12T10:50:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Redis">
+<meta property="article:tag" content="Spring Data Redis">
+<meta property="article:tag" content="TTL">
+<meta property="article:tag" content="keyspace notification">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2025/11/12/redis-ttl-expire-event/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2025/11/12/redis-ttl-expire-event/","path":"2025/11/12/redis-ttl-expire-event/","title":"Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#1-%EC%9D%B4%EB%B2%A4%ED%8A%B8-%EB%A9%94%EC%8B%9C%EC%A7%80-%EB%82%B4%EC%9A%A9"><span class="nav-number">1.</span> <span class="nav-text">1. 이벤트 메시지 내용</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#2-%EC%A4%91%EB%B3%B5-%EC%88%98%EC%8B%A0"><span class="nav-number">2.</span> <span class="nav-text">2. 중복 수신</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#3-%EC%9D%B4%EB%B2%A4%ED%8A%B8-%EC%9C%A0%EC%8B%A4"><span class="nav-number">3.</span> <span class="nav-text">3. 이벤트 유실</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#4-%EC%9D%B4%EB%B2%A4%ED%8A%B8-%EB%B0%9C%EC%83%9D-%EC%8B%9C%EC%A0%90"><span class="nav-number">4.</span> <span class="nav-text">4. 이벤트 발생 시점</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#5-Redis-Cluster-%ED%99%98%EA%B2%BD"><span class="nav-number">5.</span> <span class="nav-text">5. Redis Cluster 환경</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%ED%82%A4-%EB%A7%8C%EB%A3%8C-%EC%9D%B4%EB%B2%A4%ED%8A%B8%EA%B0%80-%EC%A0%81%ED%95%A9%ED%95%9C-%EA%B2%BD%EC%9A%B0"><span class="nav-number">6.</span> <span class="nav-text">키 만료 이벤트가 적합한 경우</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2025/11/12/redis-ttl-expire-event/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2025-11-12 19:50:00" itemprop="dateCreated datePublished" datetime="2025-11-12T19:50:00+09:00">2025-11-12</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Redis/" itemprop="url" rel="index"><span itemprop="name">Redis</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2025/11/12/redis-ttl-expire-event/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2025/11/12/redis-ttl-expire-event/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>“일정 시간이 지나면 한 번 처리한다”는 요구사항을 배치 대신 Redis의 키 만료 이벤트로 구현한 적이 두 번 있습니다. 한 번은 포인트 잔액의 증감을 Redis에 모아 두었다가 한동안 증감이 없으면 잔액 테이블에 한 번에 반영하는 작업이었고, 다른 한 번은 유효기간이 지난 인증 데이터를 크론잡 없이 파기하는 작업이었습니다.</p>
+<p>사용 방법 자체는 간단합니다. 키에 TTL을 설정하고, 서버 설정인 <code>notify-keyspace-events</code>에 <code>Ex</code>를 지정해서 만료 알림을 켠 다음(기본값은 빈 문자열이라 꺼져 있습니다) <code>__keyevent@*__:expired</code> 패턴을 구독하면 됩니다. <code>E</code>는 이벤트 이름 기준의 채널(<code>__keyevent@&lt;db&gt;__:&lt;이벤트&gt;</code>)로 알림을 보내라는 뜻이고 <code>x</code>는 만료 이벤트를 뜻합니다. 채널 이름의 <code>@</code> 뒤에는 DB 번호가 들어가는데, <code>*</code>로 구독하면 DB 번호와 상관없이 받을 수 있습니다. 제가 작업한 두 곳은 각각 관리형 Redis의 파라미터 그룹과 <code>CONFIG SET</code> 명령으로 이 설정이 켜져 있었습니다.</p>
+<p>하지만 “키가 만료되면 알려 준다”는 설명만 보고 예상하게 되는 동작과 실제 동작이 다른 부분이 다섯 가지 있습니다. 아래 표의 순서대로 하나씩 정리해 보겠습니다.</p>
+<table>
+<thead>
+<tr>
+<th>기대한 것</th>
+<th>실제</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>만료된 값이 온다</td>
+<td>키 이름만 온다</td>
+</tr>
+<tr>
+<td>한 번만 온다</td>
+<td>구독자 전부가 받는다</td>
+</tr>
+<tr>
+<td>반드시 온다</td>
+<td>놓치면 다시 오지 않는다</td>
+</tr>
+<tr>
+<td>만료되는 순간에 온다</td>
+<td>키가 삭제될 때 온다</td>
+</tr>
+<tr>
+<td>어디서든 받을 수 있다</td>
+<td>키가 있던 노드에서만 온다</td>
+</tr>
+</tbody></table>
+<h2 id="1-이벤트-메시지-내용"><a href="#1-이벤트-메시지-내용" class="headerlink" title="1. 이벤트 메시지 내용"></a>1. 이벤트 메시지 내용</h2><p>이벤트 메시지에는 만료된 키의 이름만 들어 있습니다. 이벤트를 받았을 때는 해당 키가 이미 삭제된 뒤라서 값을 다시 조회할 수도 없습니다. 그래서 “만료될 때 그 값을 처리한다”고 생각하고 키 하나만 사용하면 처리할 데이터가 없게 됩니다.</p>
+<p>따라서 데이터를 저장하는 키와 만료를 알리는 키를 분리해서 사용합니다. 아래는 잔액 반영을 단순하게 옮긴 코드입니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> <span class="keyword">val</span> DATA_PREFIX = <span class="string">&quot;balance:data:&quot;</span>      <span class="comment">// 증감 합계</span></span><br><span class="line"><span class="keyword">const</span> <span class="keyword">val</span> EXPIRE_PREFIX = <span class="string">&quot;balance:expire:&quot;</span>  <span class="comment">// 값은 의미 없고 TTL만 쓴다</span></span><br><span class="line"></span><br><span class="line"><span class="comment">// 증감이 생길 때마다 호출</span></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">accumulate</span><span class="params">(memberId: <span class="type">Long</span>, amount: <span class="type">Long</span>)</span></span> &#123;</span><br><span class="line">    <span class="keyword">val</span> ops = redisTemplate.opsForValue()</span><br><span class="line">    ops.increment(<span class="string">&quot;<span class="variable">$DATA_PREFIX</span><span class="variable">$memberId</span>&quot;</span>, amount)</span><br><span class="line">    redisTemplate.expire(<span class="string">&quot;<span class="variable">$DATA_PREFIX</span><span class="variable">$memberId</span>&quot;</span>, DATA_TTL)  <span class="comment">// 데이터 키 TTL도 매번 갱신</span></span><br><span class="line">    ops.<span class="keyword">set</span>(<span class="string">&quot;<span class="variable">$EXPIRE_PREFIX</span><span class="variable">$memberId</span>&quot;</span>, <span class="string">&quot;&quot;</span>, FLUSH_DELAY)       <span class="comment">// 매번 다시 설정해서 만료를 뒤로 민다</span></span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// 만료 키의 이벤트를 받았을 때</span></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">flush</span><span class="params">(memberId: <span class="type">Long</span>)</span></span> &#123;</span><br><span class="line">    <span class="keyword">val</span> amount = redisTemplate.opsForValue()</span><br><span class="line">        .getAndDelete(<span class="string">&quot;<span class="variable">$DATA_PREFIX</span><span class="variable">$memberId</span>&quot;</span>)?.toLong() ?: <span class="number">0L</span></span><br><span class="line">    <span class="keyword">if</span> (amount == <span class="number">0L</span>) <span class="keyword">return</span>  <span class="comment">// 다른 곳에서 먼저 꺼내 갔거나 반영할 값이 없다</span></span><br><span class="line">    <span class="keyword">try</span> &#123;</span><br><span class="line">        balanceRepository.add(memberId, amount)</span><br><span class="line">    &#125; <span class="keyword">catch</span> (e: Exception) &#123;</span><br><span class="line">        accumulate(memberId, amount)  <span class="comment">// 꺼낸 값을 되돌리고 만료 키를 다시 설정</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>증감이 발생하면 데이터 키에 <code>INCRBY</code>로 더하고 데이터 키의 TTL을 갱신한 다음, 만료 키를 짧은 TTL로 다시 <code>SET</code> 합니다. 만료 키를 매번 다시 설정하기 때문에 증감이 이어지는 동안에는 만료 시점이 계속 뒤로 밀리고, 마지막 증감 이후 정해 둔 시간 동안 변화가 없어야 반영됩니다. 흔히 debounce라고 부르는 방식입니다. 증감이 몰릴 때 DB에 쓰는 횟수가 줄어드는 대신, 증감이 쉬지 않고 이어지면 반영도 그만큼 늦어집니다.</p>
+<p>만료 키를 없을 때만 만드는 방법(<code>SET NX</code>, Spring Data Redis에서는 <code>setIfAbsent</code>)도 있습니다. 이렇게 하면 첫 증감 이후 정해진 시간이 지나면 반영되기 때문에 반영이 늦어지는 시간에 상한이 생기고, 대신 DB 쓰기는 조금 더 자주 일어납니다. 반영이 얼마나 늦어도 되는지에 따라 고르면 됩니다.</p>
+<p>만료 이벤트를 받으면 데이터 키를 <code>GETDEL</code>로 조회하면서 삭제합니다. 조회와 삭제를 따로 하면 그 사이에 들어온 증감이 반영되지 않은 채로 삭제될 수 있기 때문입니다. <code>GETDEL</code>은 Redis 6.2부터 지원하는 명령이고 Spring Data Redis에서는 <code>getAndDelete</code>로 쓸 수 있습니다. 그 이전 버전이라면 Lua 스크립트로 같은 동작을 만들면 됩니다.</p>
+<p>이벤트는 <code>MessageListener</code>를 구현해서 <code>RedisMessageListenerContainer</code>에 <code>PatternTopic</code>으로 등록하면 받을 수 있습니다. 아래 코드에서는 키의 prefix로 필터링하고, prefix를 제외한 나머지 부분으로 회원 ID를 꺼냅니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Configuration</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">RedisExpireConfig</span> &#123;</span><br><span class="line">    <span class="meta">@Bean</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">expiredKeyListenerContainer</span><span class="params">(factory: <span class="type">RedisConnectionFactory</span>, listener: <span class="type">ExpiredKeyListener</span>)</span></span> =</span><br><span class="line">        RedisMessageListenerContainer().apply &#123;</span><br><span class="line">            setConnectionFactory(factory)</span><br><span class="line">            addMessageListener(listener, PatternTopic(<span class="string">&quot;__keyevent@*__:expired&quot;</span>))</span><br><span class="line">        &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@Component</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">ExpiredKeyListener</span>(<span class="keyword">private</span> <span class="keyword">val</span> balanceFlusher: BalanceFlusher) : MessageListener &#123;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">override</span> <span class="function"><span class="keyword">fun</span> <span class="title">onMessage</span><span class="params">(message: <span class="type">Message</span>, pattern: <span class="type">ByteArray</span>?)</span></span> &#123;</span><br><span class="line">        <span class="keyword">val</span> key = String(message.body) <span class="comment">// 만료된 키 이름만 온다</span></span><br><span class="line">        <span class="keyword">when</span> &#123;</span><br><span class="line">            key.startsWith(EXPIRE_PREFIX) -&gt;</span><br><span class="line">                balanceFlusher.flush(key.removePrefix(EXPIRE_PREFIX).toLong())</span><br><span class="line">            key.startsWith(DATA_PREFIX) -&gt;  <span class="comment">// 반영되기 전에 데이터 키가 먼저 만료된 경우</span></span><br><span class="line">                balanceFlusher.recover(key.removePrefix(DATA_PREFIX).toLong())</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>참고로 Spring Data Redis에는 <code>KeyExpirationEventMessageListener</code>라는 클래스도 있습니다. 이 클래스를 상속해서 쓰면 기동할 때 <code>CONFIG GET</code>으로 <code>notify-keyspace-events</code> 값을 확인하고, 값이 비어 있으면 <code>CONFIG SET</code>으로 직접 켭니다(기본으로 넣는 값은 <code>EA</code>입니다). 그런데 AWS ElastiCache 같은 관리형 Redis는 <code>CONFIG</code> 명령 자체를 막아 둔 경우가 있어서, 설정을 미리 켜 두었더라도 확인하는 단계에서 에러가 날 수 있습니다. 이럴 때는 서버 쪽 설정으로 <code>notify-keyspace-events</code>를 켜 두고, 리스너의 <code>keyspaceNotificationsConfigParameter</code>를 빈 문자열로 지정해서 이 동작을 꺼야 합니다. 저는 위처럼 <code>MessageListener</code>를 직접 구현해서 등록했기 때문에 이 단계를 거치지 않았습니다.</p>
+<h2 id="2-중복-수신"><a href="#2-중복-수신" class="headerlink" title="2. 중복 수신"></a>2. 중복 수신</h2><p>만료 이벤트는 Pub&#x2F;Sub으로 전달되기 때문에 구독 중인 인스턴스 전부에 같은 메시지가 전달됩니다. Pod가 3개라면 같은 만료 이벤트를 3번 받게 됩니다. 중복 처리를 막는 방법은 크게 세 가지입니다.</p>
+<ul>
+<li>이벤트를 받는 역할을 인스턴스 하나로 모으는 방법</li>
+<li>여러 Pod가 이벤트를 받되, 처리 직전에 분산락을 잡아서 한 곳에서만 실행하는 방법</li>
+<li>여러 번 실행되더라도 결과가 같도록 처리 로직을 만드는 방법</li>
+</ul>
+<p>잔액 반영은 리스너를 별도 모듈로 옮기긴 했지만, 그 모듈도 다른 일을 같이 하면서 여러 개가 떠 있을 수 있어서 중복 수신 자체는 그대로입니다. 중복 반영은 세 번째 방법으로 막았습니다. 데이터 키를 <code>GETDEL</code>로 꺼내기 때문에 값을 가져가는 건 가장 먼저 실행한 한 곳뿐이고 나머지는 빈 값을 받게 되는데, 금액이 0이면 아무것도 하지 않고 끝나도록 했습니다.</p>
+<p>인증 데이터 파기에는 Redis 락을 사용했습니다. 락을 기다리지 않고 바로 잡아 보고(<code>tryLock</code>), 잡지 못한 Pod는 그대로 넘어갑니다. 처리가 끝나면 <code>finally</code>에서 바로 락을 해제합니다.</p>
+<p>락을 사용할 때는 헷갈리기 쉬운 부분이 하나 있습니다. 락은 두 Pod가 동시에 실행되는 것을 막아 줄 뿐이고, 한 번만 실행되도록 해 주지는 않습니다. 먼저 락을 잡은 Pod가 처리를 끝내고 락을 해제하면, 메시지를 조금 늦게 받은 Pod가 그 락을 다시 잡게 됩니다. 그래서 락을 직접 해제하지 않고 TTL로 만료되도록 두거나, 두 번 실행되더라도 결과가 같도록 처리 로직을 만들어야 합니다. 인증 데이터 파기는 저장된 값을 지우는 작업이라 두 번 실행되더라도 결과가 같기 때문에, 락은 바로 해제하고 멱등성에 기대는 쪽에 해당합니다.</p>
+<h2 id="3-이벤트-유실"><a href="#3-이벤트-유실" class="headerlink" title="3. 이벤트 유실"></a>3. 이벤트 유실</h2><p>Pub&#x2F;Sub은 메시지를 저장하지 않습니다. 이벤트가 발생한 시점에 구독자가 없거나 커넥션이 끊겨 있었다면 그 이벤트는 유실됩니다. 예를 들어 배포 때문에 리스너가 잠깐 내려가 있는 사이에 만료된 키의 이벤트가 이렇게 누락될 수 있습니다. 그래서 이벤트가 누락되더라도 복구할 수 있는 방법을 따로 마련해 두어야 합니다. 잔액 반영에는 아래와 같은 경로를 두었습니다.</p>
+<ul>
+<li>만료 키의 이벤트를 놓치면 데이터 키만 남게 되는데, 해당 회원에게 다음 증감이 생기면 만료 키가 다시 설정되기 때문에 남아 있던 값도 그때 같이 반영됩니다.</li>
+<li>다음 증감이 없더라도 데이터 키에 걸어 둔 TTL이 지나면 데이터 키의 만료 이벤트가 발생합니다. 이때는 남은 키를 정리하고 거래 내역을 기준으로 잔액을 다시 계산합니다.</li>
+<li>매일 일부 회원을 골라서 잔액 테이블 값과 실제 거래 합계를 비교하는 작업을 따로 실행했습니다. 자동으로 고치지는 않고 결과를 확인하는 용도입니다.</li>
+</ul>
+<p>처리 도중에 실패한 경우에는 조금 뒤에 이벤트가 다시 발생하도록 했습니다. 잔액은 위 코드처럼 꺼낸 값을 데이터 키에 다시 더하고 만료 키를 같은 TTL로 다시 설정합니다. <code>GETDEL</code>로 이미 값을 꺼낸 상태라서 되돌려 놓지 않으면 다시 처리할 데이터가 없기 때문입니다. 인증 데이터 파기도 실패하면 같은 키를 짧은 TTL로 다시 설정합니다.</p>
+<p>다만 이런 방법들은 이벤트를 한 번은 받았을 때의 이야기입니다. 반드시 지워져야 하는 데이터처럼 누락되면 안 되는 작업이라면, 만료 이벤트에만 맡기지 말고 만료 시각을 기준으로 주기적으로 조회해서 남아 있는 것을 정리하는 작업을 같이 두는 게 안전합니다.</p>
+<h2 id="4-이벤트-발생-시점"><a href="#4-이벤트-발생-시점" class="headerlink" title="4. 이벤트 발생 시점"></a>4. 이벤트 발생 시점</h2><p>만료 이벤트는 Redis가 해당 키를 실제로 삭제하는 시점에 발생합니다. 공식 문서에 따르면 TTL이 0이 되는 순간에 이벤트가 발생한다는 보장은 없다고 합니다. Redis는 만료된 키를 누군가 접근할 때 삭제하거나, 백그라운드에서 TTL이 있는 키 일부를 골라서 조금씩 삭제합니다. 만료를 알리는 용도의 키는 평소에 조회하는 곳이 없다 보니 대부분 백그라운드 삭제를 기다리게 되고, TTL이 설정된 키가 많으면 이벤트가 TTL보다 늦게 오게 됩니다. 따라서 초 단위로 정확해야 하는 작업에는 적합하지 않습니다.</p>
+<h2 id="5-Redis-Cluster-환경"><a href="#5-Redis-Cluster-환경" class="headerlink" title="5. Redis Cluster 환경"></a>5. Redis Cluster 환경</h2><p>제가 사용한 Redis는 클러스터 모드가 아니어서 직접 겪은 내용은 아니지만, 참고로 적어 둡니다. Redis Cluster에서 일반 <code>PUBLISH</code> 메시지는 클러스터 전체로 전달되지만, keyspace notification은 다른 노드로 전파되지 않습니다. 문서를 보면 각 노드는 자기가 가진 키에 대한 이벤트만 발생시킨다고 되어 있어서, 전체 이벤트를 받으려면 모든 마스터 노드를 각각 구독해야 합니다. 한 노드만 구독하더라도 그 노드에 있던 키의 만료 이벤트는 정상적으로 오기 때문에, 처음에는 잘 동작하는 것처럼 보이다가 일부 이벤트만 누락되는 식으로 나타납니다.</p>
+<h2 id="키-만료-이벤트가-적합한-경우"><a href="#키-만료-이벤트가-적합한-경우" class="headerlink" title="키 만료 이벤트가 적합한 경우"></a>키 만료 이벤트가 적합한 경우</h2><p>정리하면 키 단위로 흩어져 있는 대상을 조금 늦게 후처리해도 되고, 누락된 건을 나중에 보정할 수 있는 작업이라면 배치 대신 이 방식을 써 볼 만합니다. 반대로 정해진 시각에 정확히 실행해야 하거나 반드시 한 번은 실행되어야 하는 작업이라면 메시지 큐의 지연 전송이나 스케줄러를 사용하는 것이 더 적합합니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Redis/" rel="tag"># Redis</a>
+              <a href="/tags/keyspace-notification/" rel="tag"># keyspace notification</a>
+              <a href="/tags/TTL/" rel="tag"># TTL</a>
+              <a href="/tags/Spring-Data-Redis/" rel="tag"># Spring Data Redis</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2025/10/14/local-cache-pubsub/" rel="prev" title="로컬 캐시와 Redis Pub&#x2F;Sub으로 카테고리 트리 캐싱하기">
+                  <i class="fa fa-angle-left"></i> 로컬 캐시와 Redis Pub/Sub으로 카테고리 트리 캐싱하기
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/01/12/virtual-thread/" rel="next" title="Virtual Thread 동작 원리와 적용 테스트">
+                  Virtual Thread 동작 원리와 적용 테스트 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

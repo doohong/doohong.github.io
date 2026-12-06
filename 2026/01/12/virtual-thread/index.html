@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="서비스에 Java 21과 Virtual Thread를 적용하면서 동작 원리를 찾아보고, 간단하게 테스트해 본 내용을 정리한 글입니다. 두 코드의 차이123456789101112131415161718192021@GetMapping(&quot;&#x2F;test1&quot;)suspend fun test1(): ResponseEntity&lt;Unit&gt; &#x3D; wit">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Virtual Thread 동작 원리와 적용 테스트">
+<meta property="og:url" content="https://doohong.github.io/2026/01/12/virtual-thread/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="서비스에 Java 21과 Virtual Thread를 적용하면서 동작 원리를 찾아보고, 간단하게 테스트해 본 내용을 정리한 글입니다. 두 코드의 차이123456789101112131415161718192021@GetMapping(&quot;&#x2F;test1&quot;)suspend fun test1(): ResponseEntity&lt;Unit&gt; &#x3D; wit">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2026-01-12T12:30:00.000Z">
+<meta property="article:modified_time" content="2026-01-12T12:30:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Coroutine">
+<meta property="article:tag" content="JDK 21">
+<meta property="article:tag" content="Spring Boot">
+<meta property="article:tag" content="Virtual Thread">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2026/01/12/virtual-thread/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2026/01/12/virtual-thread/","path":"2026/01/12/virtual-thread/","title":"Virtual Thread 동작 원리와 적용 테스트"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Virtual Thread 동작 원리와 적용 테스트 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%EB%91%90-%EC%BD%94%EB%93%9C%EC%9D%98-%EC%B0%A8%EC%9D%B4"><span class="nav-number">1.</span> <span class="nav-text">두 코드의 차이</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#WebClient%EC%99%80-RestTemplate%EC%9D%98-%EB%8F%99%EC%9E%91-%EC%9B%90%EB%A6%AC"><span class="nav-number">2.</span> <span class="nav-text">WebClient와 RestTemplate의 동작 원리</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#RestTemplate-Blocking-I-O"><span class="nav-number">2.1.</span> <span class="nav-text">RestTemplate (Blocking I&#x2F;O)</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#WebClient-Non-Blocking-I-O"><span class="nav-number">2.2.</span> <span class="nav-text">WebClient (Non-Blocking I&#x2F;O)</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Platform-Thread-vs-Virtual-Thread"><span class="nav-number">3.</span> <span class="nav-text">Platform Thread vs Virtual Thread</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#Platform-Thread-%EC%9D%BC%EB%B0%98-%EC%8A%A4%EB%A0%88%EB%93%9C"><span class="nav-number">3.1.</span> <span class="nav-text">Platform Thread (일반 스레드)</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Virtual-Thread"><span class="nav-number">3.2.</span> <span class="nav-text">Virtual Thread</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Virtual-Thread-Deep-Dive"><span class="nav-number">4.</span> <span class="nav-text">Virtual Thread Deep Dive</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%A0%81%EC%9A%A9-%EC%98%88%EC%A0%9C"><span class="nav-number">5.</span> <span class="nav-text">적용 예제</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-Virtual-Thread-%EB%AF%B8%EC%A0%81%EC%9A%A9-spring-threads-virtual-enabled-false"><span class="nav-number">5.1.</span> <span class="nav-text">1) Virtual Thread 미적용 (spring.threads.virtual.enabled&#x3D;false)</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-Virtual-Thread-%EC%A0%81%EC%9A%A9-spring-threads-virtual-enabled-true"><span class="nav-number">5.2.</span> <span class="nav-text">2) Virtual Thread 적용 (spring.threads.virtual.enabled&#x3D;true)</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%A3%BC%EC%9D%98%EC%A0%90"><span class="nav-number">6.</span> <span class="nav-text">주의점</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#synchronized-%ED%82%A4%EC%9B%8C%EB%93%9C%EB%A1%9C-%EC%9D%B8%ED%95%9C-%ED%94%BC%EB%8B%9D-Pinning"><span class="nav-number">6.1.</span> <span class="nav-text">synchronized 키워드로 인한 피닝(Pinning)</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%B6%94%EA%B0%80-%EC%B0%B8%EA%B3%A0"><span class="nav-number">7.</span> <span class="nav-text">추가 참고</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2026/01/12/virtual-thread/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Virtual Thread 동작 원리와 적용 테스트 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Virtual Thread 동작 원리와 적용 테스트
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2026-01-12 21:30:00" itemprop="dateCreated datePublished" datetime="2026-01-12T21:30:00+09:00">2026-01-12</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/JAVA/" itemprop="url" rel="index"><span itemprop="name">JAVA</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2026/01/12/virtual-thread/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2026/01/12/virtual-thread/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>서비스에 Java 21과 Virtual Thread를 적용하면서 동작 원리를 찾아보고, 간단하게 테스트해 본 내용을 정리한 글입니다.</p>
+<h2 id="두-코드의-차이"><a href="#두-코드의-차이" class="headerlink" title="두 코드의 차이"></a>두 코드의 차이</h2><figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@GetMapping(<span class="string">&quot;/test1&quot;</span>)</span></span><br><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">test1</span><span class="params">()</span></span>: ResponseEntity&lt;<span class="built_in">Unit</span>&gt; = withContext(Dispatchers.IO) &#123;</span><br><span class="line">    launch &#123; startRestTemplate() &#125;</span><br><span class="line">    launch &#123; startRestTemplate() &#125;</span><br><span class="line">    ResponseEntity.ok(<span class="built_in">Unit</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@GetMapping(<span class="string">&quot;/test2&quot;</span>)</span></span><br><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">test2</span><span class="params">()</span></span>: ResponseEntity&lt;<span class="built_in">Unit</span>&gt; = withContext(Dispatchers.IO) &#123;</span><br><span class="line">    launch &#123; startWebClient() &#125;</span><br><span class="line">    launch &#123; startWebClient() &#125;</span><br><span class="line">    ResponseEntity.ok(<span class="built_in">Unit</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">private</span> <span class="function"><span class="keyword">fun</span> <span class="title">startRestTemplate</span><span class="params">()</span></span> &#123;</span><br><span class="line">    Thread.sleep(<span class="number">3000</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">private</span> <span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">startWebClient</span><span class="params">()</span></span> &#123;</span><br><span class="line">    delay(<span class="number">3000</span>)</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>겉보기에는 비슷해 보이지만, <strong>스레드 점유</strong> 관점에서 큰 차이가 있습니다. <code>test1</code>은 스레드를 3초간 점유(Block)하지만, <code>test2</code>는 대기 시간 동안 스레드를 해제합니다. 기존의 플랫폼 스레드는 생성 비용이 높고 메모리 사용량이 많아, <code>test1</code>과 같은 방식으로는 대규모 트래픽을 감당하기 어렵습니다.</p>
+<h2 id="WebClient와-RestTemplate의-동작-원리"><a href="#WebClient와-RestTemplate의-동작-원리" class="headerlink" title="WebClient와 RestTemplate의 동작 원리"></a>WebClient와 RestTemplate의 동작 원리</h2><h3 id="RestTemplate-Blocking-I-O"><a href="#RestTemplate-Blocking-I-O" class="headerlink" title="RestTemplate (Blocking I&#x2F;O)"></a>RestTemplate (Blocking I&#x2F;O)</h3><ul>
+<li><strong>모델:</strong> Thread-per-Request</li>
+<li><strong>OS 관점:</strong> <code>Socket.getInputStream().read()</code>를 호출하면 OS 커널이 해당 스레드를 <strong>Waiting 상태</strong>로 전환합니다. 데이터가 도착할 때까지 스레드는 스택 메모리를 점유한 채 아무런 작업도 수행하지 못합니다.</li>
+</ul>
+<h3 id="WebClient-Non-Blocking-I-O"><a href="#WebClient-Non-Blocking-I-O" class="headerlink" title="WebClient (Non-Blocking I&#x2F;O)"></a>WebClient (Non-Blocking I&#x2F;O)</h3><ul>
+<li><strong>모델:</strong> Event Loop &amp; I&#x2F;O Multiplexing</li>
+<li><strong>OS 관점:</strong><ul>
+<li><code>Selector</code>를 사용해 소켓 채널을 등록하고 <strong>즉시 리턴</strong>합니다.</li>
+<li>OS의 <strong>epoll</strong> 기술을 이용해 스레드 하나가 수만 개의 연결을 감시합니다.</li>
+<li>데이터가 도착하면 이벤트(콜백)를 통해 처리를 재개합니다.</li>
+</ul>
+</li>
+</ul>
+<p>기존에는 <code>RestTemplate</code>이나 <code>JDBC</code>처럼 근본적으로 Blocking I&#x2F;O를 사용하는 레거시 시스템을 Non-Blocking으로 전환하는 것이 불가능했습니다. 이것이 우리가 높은 학습 곡선과 복잡성을 감수하면서 <code>WebClient</code>, <code>Coroutine</code>, <code>R2DBC</code> 등을 도입하고, 별도의 스레드 풀(<code>Dispatchers.IO</code>)을 관리해야 했던 이유입니다.</p>
+<h2 id="Platform-Thread-vs-Virtual-Thread"><a href="#Platform-Thread-vs-Virtual-Thread" class="headerlink" title="Platform Thread vs Virtual Thread"></a>Platform Thread vs Virtual Thread</h2><h3 id="Platform-Thread-일반-스레드"><a href="#Platform-Thread-일반-스레드" class="headerlink" title="Platform Thread (일반 스레드)"></a>Platform Thread (일반 스레드)</h3><p><strong>특징</strong></p>
+<ul>
+<li>자바의 <code>Thread</code>는 OS의 <strong>커널 스레드와 1:1로 매핑</strong>됩니다.</li>
+<li><code>new Thread(...).start()</code> 호출 시:<ul>
+<li>JVM이 OS에 <strong>커널 스레드 생성을 요청</strong>합니다.</li>
+<li><code>run()</code> 메서드가 수행되는 동안 커널 스레드는 해당 작업에 종속됩니다.</li>
+</ul>
+</li>
+<li>블로킹 I&#x2F;O (<code>InputStream.read()</code>, <code>Socket.read()</code> 등)를 만나면:<ul>
+<li><strong>연결된 커널 스레드 자체</strong>가 대기 상태(Waiting)가 됩니다.</li>
+<li>이 시간 동안 CPU 자원을 사용할 수 없으며 다른 작업도 처리할 수 없습니다.</li>
+</ul>
+</li>
+</ul>
+<p><strong>결과</strong></p>
+<ul>
+<li>동시 접속 요청이 많을 때:<ul>
+<li>“요청 수 &#x3D; 필요한 스레드 수 &#x3D; 필요한 커널 스레드 수”가 되어, 하드웨어 한계에 빠르게 도달합니다.</li>
+<li>스레드 생성 비용, 스택 메모리 점유, 컨텍스트 스위칭 비용이 급증하여 성능 저하가 발생합니다.</li>
+</ul>
+</li>
+</ul>
+<h3 id="Virtual-Thread"><a href="#Virtual-Thread" class="headerlink" title="Virtual Thread"></a>Virtual Thread</h3><p><strong>기본 구조</strong></p>
+<ul>
+<li>Virtual Thread는 <strong>JVM이 관리하는 논리적 스레드</strong>입니다.</li>
+<li><strong>Carrier Thread(캐리어)</strong> 위에서 실행됩니다.<ul>
+<li>캐리어 스레드는 실제 작업을 수행하는 일반 플랫폼 스레드(주로 <code>ForkJoinPool</code>의 워커)입니다.</li>
+<li>캐리어 스레드는 OS 커널 스레드와 1:1로 매핑됩니다.</li>
+</ul>
+</li>
+<li>Virtual Thread의 핵심:<ul>
+<li><strong>Continuation</strong>이라는 객체를 통해 “현재 실행 상태(스택 정보, 명령어 위치)”를 힙 메모리에 저장할 수 있습니다.</li>
+<li>이 덕분에 <strong>블로킹이 발생해도 캐리어 스레드를 붙잡지 않고 놓아줄(Unmount) 수 있습니다.</strong></li>
+</ul>
+</li>
+</ul>
+<p><strong>블로킹 지점에서의 차이</strong></p>
+<ul>
+<li><strong>플랫폼 스레드:</strong> <code>read()</code> 호출 시 커널 스레드 자체가 블로킹됩니다.</li>
+<li><strong>가상 스레드:</strong><ol>
+<li><code>read()</code>를 호출합니다.</li>
+<li>내부 구현체(<code>NioSocketImpl</code>)가 동작합니다.<ul>
+<li>“현재 스레드가 Virtual Thread인가?”를 확인합니다.</li>
+<li>맞다면 실제 소켓을 <strong>Non-Blocking 모드로 전환</strong>합니다.</li>
+<li>읽을 데이터가 없으면 IO 폴러에 등록하고 <code>VirtualThread.park()</code>를 호출합니다.</li>
+</ul>
+</li>
+<li><code>park()</code> 내부 동작:<ul>
+<li><code>unmount()</code>가 실행되어 캐리어 스레드와의 연결을 해제합니다.</li>
+<li><code>Continuation.yield()</code>를 통해 현재 스택을 힙에 저장하고, 캐리어 스레드를 반환합니다.</li>
+</ul>
+</li>
+<li><strong>자유로워진 캐리어 스레드는 즉시 대기 중인 다른 Virtual Thread를 실행하러 갑니다.</strong></li>
+</ol>
+</li>
+<li><strong>IO 완료 시:</strong><ul>
+<li>OS&#x2F;폴러가 “이 소켓에 데이터가 도착했다”는 이벤트를 발생시킵니다.</li>
+<li>JVM이 해당 Virtual Thread를 <code>unpark()</code> 합니다.</li>
+<li>다시 캐리어 스레드에 <code>mount()</code> 되고, <code>Continuation.run()</code>을 통해 이전 상태를 복원하여 멈췄던 지점부터 실행을 재개합니다.</li>
+</ul>
+</li>
+</ul>
+<p>개발자가 기존 코드를 수정하지 않아도, JDK 내부적으로 Virtual Thread 환경일 때 <code>park</code>를 호출하도록 <code>java.io</code>, <code>java.net</code> 패키지 등이 수정되었습니다. (<code>Thread.sleep</code>, <code>socket.read</code> 등) 다만 파일 I&#x2F;O처럼 OS 제약 때문에 언마운트되지 않는 작업도 있는데, 이때는 스케줄러가 캐리어 스레드를 잠시 늘려서 보완한다고 합니다.</p>
+<h2 id="Virtual-Thread-Deep-Dive"><a href="#Virtual-Thread-Deep-Dive" class="headerlink" title="Virtual Thread Deep Dive"></a>Virtual Thread Deep Dive</h2><p>아래 코드는 흐름을 이해하기 위해 JDK 소스를 단순화해서 정리한 것으로, 실제 코드와 완전히 같지는 않습니다.</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// === [사용자 코드] ===</span></span><br><span class="line">Thread.startVirtualThread(() -&gt; &#123;</span><br><span class="line">    heavyCpu();   <span class="comment">// CPU 계산</span></span><br><span class="line">    ioCall();     <span class="comment">// 블로킹 IO</span></span><br><span class="line">    moreCpu();    <span class="comment">// 이후 계산</span></span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="comment">// === [java.lang.Thread] ===</span></span><br><span class="line"><span class="keyword">public</span> <span class="keyword">static</span> <span class="type">Thread</span> <span class="title function_">startVirtualThread</span><span class="params">(Runnable task)</span> &#123;</span><br><span class="line">    <span class="type">VirtualThread</span> <span class="variable">vt</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">VirtualThread</span>(<span class="literal">null</span>, <span class="string">&quot;...&quot;</span>, <span class="number">0</span>, task);</span><br><span class="line">    vt.start();</span><br><span class="line">    <span class="keyword">return</span> vt;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// === [java.lang.VirtualThread] ===</span></span><br><span class="line">VirtualThread(Executor scheduler, String name, <span class="type">int</span> ch, Runnable task) &#123;</span><br><span class="line">    <span class="comment">// 1) scheduler 설정 (보통 ForkJoinPool 같은 OS 스레드 풀)</span></span><br><span class="line">    <span class="built_in">this</span>.scheduler = scheduler != <span class="literal">null</span> ? scheduler : DEFAULT_SCHEDULER;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// 2) Continuation 생성 (이 VT의 실행 상태를 저장할 객체)</span></span><br><span class="line">    <span class="built_in">this</span>.cont = <span class="keyword">new</span> <span class="title class_">VThreadContinuation</span>(<span class="built_in">this</span>, task);</span><br><span class="line"></span><br><span class="line">    <span class="comment">// 3) scheduler에 넘길 Runnable 준비</span></span><br><span class="line">    <span class="built_in">this</span>.runContinuation = <span class="built_in">this</span>::runContinuation;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="type">void</span> <span class="title function_">start</span><span class="params">()</span> &#123;</span><br><span class="line">    submitRunContinuation(); <span class="comment">// 실제 실행은 스케줄러에게 맡깁니다.</span></span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">private</span> <span class="type">void</span> <span class="title function_">submitRunContinuation</span><span class="params">()</span> &#123;</span><br><span class="line">    scheduler.execute(runContinuation); <span class="comment">// ForkJoinPool의 작업 큐에 등록됩니다.</span></span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// 캐리어 스레드가 이 메서드를 호출합니다.</span></span><br><span class="line"><span class="keyword">private</span> <span class="type">void</span> <span class="title function_">runContinuation</span><span class="params">()</span> &#123;</span><br><span class="line">    <span class="comment">// 1. 가상 스레드를 현재 캐리어 스레드에 &#x27;마운트&#x27;합니다.</span></span><br><span class="line">    <span class="comment">//    (Thread.currentThread()가 가상 스레드를 가리키게 조작)</span></span><br><span class="line">    mount();</span><br><span class="line"></span><br><span class="line">    <span class="keyword">try</span> &#123;</span><br><span class="line">        <span class="comment">// 2. 실제 작업을 실행합니다. (Continuation 실행)</span></span><br><span class="line">        <span class="comment">//    이 메서드는 내부적으로 run() -&gt; UserCode를 실행합니다.</span></span><br><span class="line">        cont.run();</span><br><span class="line">    &#125; <span class="keyword">finally</span> &#123;</span><br><span class="line">        <span class="comment">// 3. 작업이 끝나거나, I/O로 멈췄다가 돌아오면 &#x27;언마운트&#x27;합니다.</span></span><br><span class="line">        unmount();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// I/O 작업을 만나면 이 메서드가 호출됩니다.</span></span><br><span class="line"><span class="type">void</span> <span class="title function_">park</span><span class="params">()</span> &#123;</span><br><span class="line">    <span class="built_in">this</span>.state = PARKING;                    <span class="comment">// 상태 RUNNING -&gt; PARKING</span></span><br><span class="line">    <span class="type">boolean</span> <span class="variable">yielded</span> <span class="operator">=</span> yieldContinuation();   <span class="comment">// 여기서 Continuation.yield()</span></span><br><span class="line">    <span class="comment">// yield에 성공하면 PARKING -&gt; PARKED는 캐리어 스레드 쪽(afterYield)에서 바뀌고,</span></span><br><span class="line">    <span class="comment">// 이 줄로 돌아오는 건 unpark되어 다시 실행(RUNNING)될 때입니다.</span></span><br><span class="line">    <span class="keyword">if</span> (!yielded) &#123;</span><br><span class="line">        <span class="comment">// 만약 yield(양보)에 실패하면(예: synchronized 블록 안),</span></span><br><span class="line">        <span class="comment">// 어쩔 수 없이 캐리어 스레드를 진짜로 블로킹합니다 (Pinning 발생).</span></span><br><span class="line">        parkOnCarrierThread();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">private</span> <span class="type">boolean</span> <span class="title function_">yieldContinuation</span><span class="params">()</span> &#123;</span><br><span class="line">    unmount();                            <span class="comment">// 캐리어에서 내려감</span></span><br><span class="line">    <span class="keyword">try</span> &#123;</span><br><span class="line">        <span class="keyword">return</span> cont.<span class="keyword">yield</span>(VTHREAD_SCOPE); <span class="comment">// Continuation에 스택 저장 + 중단</span></span><br><span class="line">    &#125; <span class="keyword">finally</span> &#123;</span><br><span class="line">        mount();                          <span class="comment">// 재개 후 다시 탑승용</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// IO 작업이 완료되면 I/O Poller 스레드가 이 메서드를 호출합니다.</span></span><br><span class="line"><span class="type">void</span> <span class="title function_">unpark</span><span class="params">()</span> &#123;</span><br><span class="line">    <span class="comment">// 상태를 다시 RUNNABLE(실행 대기)로 변경</span></span><br><span class="line">    <span class="keyword">if</span> (!getAndSetState(RUNNABLE)) &#123;</span><br><span class="line">        <span class="keyword">return</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// 다시 스케줄러에게 &quot;이 가상 스레드 다시 실행해줘&quot;라고 제출</span></span><br><span class="line">    scheduler.execute(runContinuation);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// [JDK Internal] jdk.internal.vm.Continuation.java</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="keyword">static</span> <span class="type">boolean</span> <span class="title function_">yield</span><span class="params">(ContinuationScope scope)</span> &#123;</span><br><span class="line">    <span class="comment">// 현재 실행 중인 컨티뉴에이션을 찾아서 멈춥니다.</span></span><br><span class="line">    <span class="comment">// 1. 현재 스택 프레임들을 힙 메모리(Continuation 객체)로 복사합니다.</span></span><br><span class="line">    <span class="comment">// 2. 실행 포인터(PC)를 저장합니다.</span></span><br><span class="line">    <span class="comment">// 캐리어 스레드 입장에서는 cont.run() 메서드가 종료(return) 된 것처럼 보입니다.</span></span><br><span class="line">    <span class="comment">// (실제 처리는 native 메서드에서 합니다.)</span></span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="type">void</span> <span class="title function_">run</span><span class="params">()</span> &#123;</span><br><span class="line">    <span class="comment">// 1. 가상 스레드(Task)가 종료된 상태인지 체크</span></span><br><span class="line">    <span class="keyword">if</span> (done) <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">IllegalStateException</span>(<span class="string">&quot;Already done&quot;</span>);</span><br><span class="line"></span><br><span class="line">    <span class="comment">// 2. 본격적인 실행 진입 (JVM Native 영역으로 넘어감)</span></span><br><span class="line">    enter0();</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// 여기부터는 JVM 내부(C++) 로직을 Java로 표현한 것입니다.</span></span><br><span class="line"><span class="keyword">private</span> <span class="type">void</span> <span class="title function_">enter0</span><span class="params">()</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// [Case A] 처음 실행하는 경우 (New Start)</span></span><br><span class="line">    <span class="keyword">if</span> (<span class="built_in">this</span>.stackChunk == <span class="literal">null</span>) &#123;</span><br><span class="line">        <span class="comment">// 그냥 단순히 사용자의 코드를 실행합니다.</span></span><br><span class="line">        <span class="keyword">try</span> &#123;</span><br><span class="line">            <span class="built_in">this</span>.target.run(); <span class="comment">// Runnable 실행</span></span><br><span class="line">        &#125; <span class="keyword">finally</span> &#123;</span><br><span class="line">            <span class="built_in">this</span>.done = <span class="literal">true</span>;  <span class="comment">// 끝나면 종료 처리</span></span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// [Case B] 멈췄다가 다시 실행하는 경우 (Resume/Restore)</span></span><br><span class="line">    <span class="keyword">else</span> &#123;</span><br><span class="line">        <span class="comment">// 핵심: 힙에 있는 스택 덩어리를 캐리어 스레드로 복사</span></span><br><span class="line">        restoreStackFromHeap();</span><br><span class="line"></span><br><span class="line">        <span class="comment">// 핵심: 저장해둔 CPU 레지스터(PC, SP, FP) 복구</span></span><br><span class="line">        restoreRegisters();</span><br><span class="line"></span><br><span class="line">        <span class="comment">// 핵심: 아까 멈췄던 코드 지점(PC)으로 강제 점프!</span></span><br><span class="line">        <span class="comment">// 이 코드가 실행되는 순간, 제어권은 이 메서드를 떠나</span></span><br><span class="line">        <span class="comment">// 아까 멈췄던 yield() 호출 다음 라인으로 이동합니다.</span></span><br><span class="line">        jump_to_saved_pc();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="적용-예제"><a href="#적용-예제" class="headerlink" title="적용 예제"></a>적용 예제</h2><figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@GetMapping(<span class="string">&quot;/test3&quot;</span>)</span></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">test3</span><span class="params">()</span></span>: ResponseEntity&lt;<span class="built_in">Unit</span>&gt; &#123;</span><br><span class="line">    <span class="comment">// 특정 메서드를 suspend 메서드로 바꿨지만, suspend 전파를 할 수 없는 경우</span></span><br><span class="line">    runBlocking &#123;</span><br><span class="line">        getMembers()</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> ResponseEntity.ok(<span class="built_in">Unit</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">val</span> context = Executors.newFixedThreadPool(<span class="number">200</span>).asCoroutineDispatcher()</span><br><span class="line"></span><br><span class="line"><span class="meta">@GetMapping(<span class="string">&quot;/test4&quot;</span>)</span></span><br><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">test4</span><span class="params">()</span></span>: ResponseEntity&lt;<span class="built_in">Unit</span>&gt; = withContext(context) &#123;</span><br><span class="line">    <span class="comment">// 외부 클라이언트 호출</span></span><br><span class="line">    getMembers()</span><br><span class="line">    <span class="comment">// db block</span></span><br><span class="line">    repositoryGetMember()</span><br><span class="line"></span><br><span class="line">    ResponseEntity.ok(<span class="built_in">Unit</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// webclient를 통한 외부 서버 호출</span></span><br><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">getMembers</span><span class="params">()</span></span> &#123;</span><br><span class="line">    delay(<span class="number">3000</span>)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment">// jpa를 통한 db 호출</span></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">repositoryGetMember</span><span class="params">()</span></span> &#123;</span><br><span class="line">    Thread.sleep(<span class="number">2000</span>)</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><strong>테스트 조건:</strong> 동시 요청 500개, 요청 처리 스레드는 Tomcat 기본값인 200개</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Virtual Thread 미적용</th>
+<th>Virtual Thread 적용</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>test3</td>
+<td>약 9초</td>
+<td>약 3초</td>
+</tr>
+<tr>
+<td>test4 (고정 스레드 풀 200개)</td>
+<td>약 9초</td>
+<td>약 9초</td>
+</tr>
+<tr>
+<td>test4 (가상 스레드 디스패처)</td>
+<td>약 5초</td>
+<td>약 5초</td>
+</tr>
+</tbody></table>
+<p>소요 시간은 500개 요청 중 가장 늦게 응답한 요청을 기준으로 적었습니다.</p>
+<h3 id="1-Virtual-Thread-미적용-spring-threads-virtual-enabled-false"><a href="#1-Virtual-Thread-미적용-spring-threads-virtual-enabled-false" class="headerlink" title="1) Virtual Thread 미적용 (spring.threads.virtual.enabled=false)"></a>1) Virtual Thread 미적용 (<code>spring.threads.virtual.enabled=false</code>)</h3><p><strong>test3 결과 (Blocking)</strong></p>
+<p><code>runBlocking</code>은 내부적으로 현재 스레드를 차단합니다. 200개의 스레드가 모두 차단되면 나머지 요청은 대기하게 되어, 전체 처리 시간이 늘어납니다. 200개씩 3초, 6초에 응답하고 나머지 100개는 9초에 응답했습니다 (약 9초 소요).</p>
+<p><strong>test4 결과 (Coroutine + Blocking Mix)</strong></p>
+<p><code>delay</code>로 기다리는 3초 동안은 스레드를 점유하지 않지만, <code>Thread.sleep</code>과 같은 Blocking 로직이 섞여 있어 스레드 풀이 고갈됩니다. 스레드 200개가 2초씩 점유되기 때문에 5초, 7초, 9초에 나눠서 응답했습니다 (약 9초 소요). 참고로 <code>context</code>를 <code>Dispatchers.IO</code>로 바꿔서 실행해 보면 기본 스레드 수가 64개라서 더 오래 걸립니다 (약 19초 소요).</p>
+<h3 id="2-Virtual-Thread-적용-spring-threads-virtual-enabled-true"><a href="#2-Virtual-Thread-적용-spring-threads-virtual-enabled-true" class="headerlink" title="2) Virtual Thread 적용 (spring.threads.virtual.enabled=true)"></a>2) Virtual Thread 적용 (<code>spring.threads.virtual.enabled=true</code>)</h3><p><strong>test3 결과 (VT 적용)</strong></p>
+<p>JDK 21부터 <code>runBlocking</code> 내부의 대기 로직(<code>LockSupport.park</code>)도 Virtual Thread 친화적으로 동작하여, 캐리어 스레드를 차단하지 않고 언마운트 시킵니다.</p>
+<p>500개의 요청이 거의 동시에 처리됩니다 (약 3초 소요).</p>
+<p><strong>test4 결과 (VT 적용)</strong></p>
+<p>test4는 Virtual Thread를 적용해도 결과가 달라지지 않았습니다 (약 9초 소요). 가장 빨리 응답한 200개만 보면 5초라서 빨라진 것처럼 보이지만, 전체로 보면 미적용일 때와 똑같이 5초, 7초, 9초에 나눠서 응답합니다.</p>
+<p><code>spring.threads.virtual.enabled</code>는 요청을 처리하는 스레드를 가상 스레드로 바꿔 주는 설정이고, 코드에서 직접 만든 스레드 풀까지 바꿔 주지는 않습니다. <code>withContext(context)</code>로 넘어간 뒤에는 고정 스레드 풀의 플랫폼 스레드에서 실행되기 때문에, <code>Thread.sleep</code>은 여전히 플랫폼 스레드 200개를 점유하게 됩니다.</p>
+<p>아래와 같이 <code>context</code>를 가상 스레드를 사용하는 디스패처로 바꿔야 차이가 납니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">val</span> context = Executors.newVirtualThreadPerTaskExecutor().asCoroutineDispatcher()</span><br></pre></td></tr></table></figure>
+
+<p>이렇게 바꾸면 <code>repositoryGetMember</code>(<code>Thread.sleep</code>)가 실행될 때 가상 스레드가 언마운트되므로, 적은 수의 캐리어 스레드로도 500개의 요청을 병렬로 처리할 수 있습니다 (약 5초 소요). 이 디스패처는 스레드를 직접 가상 스레드로 만들기 때문에 <code>spring.threads.virtual.enabled</code> 값과 관계없이 같은 결과가 나옵니다.</p>
+<p>기존에 Blocking 호출 때문에 <code>Dispatchers.IO</code>나 별도의 스레드 풀로 감싸 둔 코드가 있다면, Virtual Thread 설정만 켜서는 효과가 없고 이 부분도 같이 확인해야 합니다.</p>
+<h2 id="주의점"><a href="#주의점" class="headerlink" title="주의점"></a>주의점</h2><h3 id="synchronized-키워드로-인한-피닝-Pinning"><a href="#synchronized-키워드로-인한-피닝-Pinning" class="headerlink" title="synchronized 키워드로 인한 피닝(Pinning)"></a>synchronized 키워드로 인한 피닝(Pinning)</h3><p><strong>Object Monitor의 구현</strong></p>
+<ul>
+<li>Java의 <code>synchronized</code>는 내부적으로 <strong>Object Monitor</strong>라는 네이티브(C++) 메커니즘을 사용해 락을 관리합니다.</li>
+<li>JDK 21의 JVM 구현상, 가상 스레드가 Object Monitor를 소유하고 있는 동안에는(즉, <code>synchronized</code> 안에 있는 동안에는) 그 스레드의 <strong>스택 프레임 위치가 메모리상에 고정</strong>되어 있어야 한다는 제약이 있습니다.</li>
+</ul>
+<p>앞에서 본 것처럼 가상 스레드가 언마운트 되려면 스택 데이터를 힙으로 복사(이동)하고 스택을 비워야 합니다.</p>
+<p>하지만 Object Monitor가 현재 스택의 특정 주소를 참조하거나 의존하고 있다면?</p>
+<p>“이동 금지”가 됩니다. 데이터를 힙으로 옮겨버리면 주소가 바뀌어서 Monitor가 길을 잃거나 에러가 날 수 있기 때문입니다.</p>
+<p><strong>대안</strong></p>
+<p>I&#x2F;O 작업이 포함된 임계 영역(Critical Section)에는 <code>synchronized</code> 대신 <code>ReentrantLock</code>을 사용합니다. 이것은 Java 레벨 락이라서 피닝이 발생하지 않습니다.</p>
+<p>참고로 이 제약은 JDK 24에서 해소되었습니다(JEP 491). JDK 21~23을 사용한다면 여전히 확인이 필요한 부분입니다.</p>
+<h2 id="추가-참고"><a href="#추가-참고" class="headerlink" title="추가 참고"></a>추가 참고</h2><ul>
+<li><a target="_blank" rel="noopener" href="https://www.linkedin.com/pulse/%EB%84%B7%ED%94%8C%EB%A6%AD%EC%8A%A4%EB%8A%94-%EC%99%9C-webflux%EB%A5%BC-%EC%82%AC%EC%9A%A9%ED%95%98%EC%A7%80-%EC%95%8A%EC%9D%84%EA%B9%8C-springrunner-pw8tc/">넷플릭스는 왜 WebFlux를 사용하지 않을까?</a></li>
+<li>MySQL Connector&#x2F;J 9.0.0 릴리스 노트 등에서도 VirtualThread와의 호환성을 고려한 개선 사항들이 언급되고 있습니다. (예: 모니터 사용 최소화, 블로킹 API 처리 개선 등) <a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-0-0.html">https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-0-0.html</a></li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Coroutine/" rel="tag"># Coroutine</a>
+              <a href="/tags/Spring-Boot/" rel="tag"># Spring Boot</a>
+              <a href="/tags/Virtual-Thread/" rel="tag"># Virtual Thread</a>
+              <a href="/tags/JDK-21/" rel="tag"># JDK 21</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2025/11/12/redis-ttl-expire-event/" rel="prev" title="Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점">
+                  <i class="fa fa-angle-left"></i> Redis 키 만료 이벤트(keyspace notification) 사용 시 주의할 점
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/02/12/route53-istio-cutover/" rel="next" title="Route53 가중치 라우팅과 Istio rewrite로 서버 통합하기">
+                  Route53 가중치 라우팅과 Istio rewrite로 서버 통합하기 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

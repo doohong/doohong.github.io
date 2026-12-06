@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="회원의 주문, 결제 내역처럼 여러 서비스에 나뉘어 있는 데이터를 한 번에 모아서 내려 주는 조회 API가 있습니다. 여러 gRPC 서비스를 Coroutine으로 동시에 호출하는 구조인데, 서비스 하나만 실패해도 API 전체가 에러로 응답하고 있었습니다. 일부가 실패하더라도 나머지 결과로 응답하려면 어떻게 해야 하는지 찾아보면서 정리한 내용입니다. 같은 조회">
+<meta property="og:type" content="article">
+<meta property="og:title" content="gRPC 병렬 호출에서 부분 실패 처리하기">
+<meta property="og:url" content="https://doohong.github.io/2024/10/18/parallel-grpc-degradation/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="회원의 주문, 결제 내역처럼 여러 서비스에 나뉘어 있는 데이터를 한 번에 모아서 내려 주는 조회 API가 있습니다. 여러 gRPC 서비스를 Coroutine으로 동시에 호출하는 구조인데, 서비스 하나만 실패해도 API 전체가 에러로 응답하고 있었습니다. 일부가 실패하더라도 나머지 결과로 응답하려면 어떻게 해야 하는지 찾아보면서 정리한 내용입니다. 같은 조회">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2024-10-18T07:40:00.000Z">
+<meta property="article:modified_time" content="2024-10-18T07:40:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Coroutine">
+<meta property="article:tag" content="Kotlin">
+<meta property="article:tag" content="gRPC">
+<meta property="article:tag" content="graceful degradation">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2024/10/18/parallel-grpc-degradation/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2024/10/18/parallel-grpc-degradation/","path":"2024/10/18/parallel-grpc-degradation/","title":"gRPC 병렬 호출에서 부분 실패 처리하기"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>gRPC 병렬 호출에서 부분 실패 처리하기 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%EB%B2%84%EC%A0%84-1-%EC%88%9C%EC%B0%A8-%ED%98%B8%EC%B6%9C"><span class="nav-number">1.</span> <span class="nav-text">버전 1. 순차 호출</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EB%B2%84%EC%A0%84-2-coroutineScope%EC%99%80-async"><span class="nav-number">2.</span> <span class="nav-text">버전 2. coroutineScope와 async</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EB%B2%84%EC%A0%84-3-supervisorScope"><span class="nav-number">3.</span> <span class="nav-text">버전 3. supervisorScope</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%ED%98%B8%EC%B6%9C%EB%B3%84-%ED%83%80%EC%9E%84%EC%95%84%EC%9B%83"><span class="nav-number">3.1.</span> <span class="nav-text">호출별 타임아웃</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%EB%B2%84%EC%A0%84-3%EC%9D%98-%EB%AC%B8%EC%A0%9C%EC%A0%90"><span class="nav-number">3.2.</span> <span class="nav-text">버전 3의 문제점</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%9D%91%EB%8B%B5-%ED%98%95%EC%8B%9D"><span class="nav-number">4.</span> <span class="nav-text">응답 형식</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2024/10/18/parallel-grpc-degradation/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="gRPC 병렬 호출에서 부분 실패 처리하기 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          gRPC 병렬 호출에서 부분 실패 처리하기
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2024-10-18 16:40:00" itemprop="dateCreated datePublished" datetime="2024-10-18T16:40:00+09:00">2024-10-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/gRPC/" itemprop="url" rel="index"><span itemprop="name">gRPC</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2024/10/18/parallel-grpc-degradation/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2024/10/18/parallel-grpc-degradation/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>회원의 주문, 결제 내역처럼 여러 서비스에 나뉘어 있는 데이터를 한 번에 모아서 내려 주는 조회 API가 있습니다. 여러 gRPC 서비스를 Coroutine으로 동시에 호출하는 구조인데, 서비스 하나만 실패해도 API 전체가 에러로 응답하고 있었습니다. 일부가 실패하더라도 나머지 결과로 응답하려면 어떻게 해야 하는지 찾아보면서 정리한 내용입니다. 같은 조회 함수를 세 가지 버전으로 작성해 보고, 각 버전에서 어떤 문제가 생기는지 순서대로 보겠습니다. 예제에서는 호출 대상을 주문과 결제 두 개로 줄였습니다.</p>
+<h2 id="버전-1-순차-호출"><a href="#버전-1-순차-호출" class="headerlink" title="버전 1. 순차 호출"></a>버전 1. 순차 호출</h2><figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">getCustomerSummary</span><span class="params">(memberId: <span class="type">Long</span>)</span></span>: CustomerSummary &#123;</span><br><span class="line">    <span class="keyword">val</span> orders = orderClient.findOrders(memberId)</span><br><span class="line">    <span class="keyword">val</span> payments = paymentClient.findPayments(memberId)</span><br><span class="line">    <span class="keyword">return</span> CustomerSummary(orders, payments)</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>두 서비스를 순서대로 호출하는 코드입니다. <code>suspend</code> 함수는 대기하는 동안 스레드를 점유하지 않지만, 코드는 여전히 위에서 아래로 순차적으로 실행됩니다. 그래서 두 호출이 서로의 결과를 필요로 하지 않는데도 주문 조회가 끝나야 결제 조회가 시작되고, 응답 시간은 두 호출 시간의 합이 됩니다. 호출 대상이 늘어나면 응답 시간도 그만큼 더 길어집니다. 그리고 호출 하나가 예외를 던지면 함수 전체가 실패하게 되는데, 이 부분은 다음 버전에서도 동일합니다.</p>
+<h2 id="버전-2-coroutineScope와-async"><a href="#버전-2-coroutineScope와-async" class="headerlink" title="버전 2. coroutineScope와 async"></a>버전 2. coroutineScope와 async</h2><figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">getCustomerSummary</span><span class="params">(memberId: <span class="type">Long</span>)</span></span>: CustomerSummary = coroutineScope &#123;</span><br><span class="line">    <span class="keyword">val</span> orders = async &#123; orderClient.findOrders(memberId) &#125;</span><br><span class="line">    <span class="keyword">val</span> payments = async &#123; paymentClient.findPayments(memberId) &#125;</span><br><span class="line">    CustomerSummary(orders.await(), payments.await())</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>coroutineScope</code> 안에서 <code>async</code>로 두 호출을 동시에 보내는 코드이고, 기존 코드가 이 형태였습니다. 두 호출이 동시에 나가기 때문에 응답 시간은 둘 중 더 느린 호출 하나만큼으로 줄어듭니다.</p>
+<p>하지만 이 코드는 실패도 같이 묶인다는 문제가 있습니다. 공식 문서에 따르면 <code>coroutineScope</code>는 자식 코루틴 하나가 실패하면 나머지 자식을 모두 취소하고, 스코프 자체도 해당 예외로 실패한다고 합니다. 그래서 결제 서비스 하나가 내려가 있으면 정상적으로 받아 온 주문 정보까지 버리게 됩니다. 모든 결과가 있어야 의미가 있는 작업에는 맞는 동작이지만, 일부 결과만으로도 응답할 수 있는 조회에는 적합하지 않습니다.</p>
+<p><code>await()</code>만 <code>try-catch</code>로 감싸면 해결될 것처럼 보이지만 그렇지 않습니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">coroutineScope &#123;</span><br><span class="line">    <span class="keyword">val</span> orders = async &#123; orderClient.findOrders(memberId) &#125;</span><br><span class="line">    <span class="keyword">val</span> payments = async &#123; paymentClient.findPayments(memberId) &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">val</span> p = <span class="keyword">try</span> &#123; payments.await() &#125; <span class="keyword">catch</span> (e: Exception) &#123; <span class="literal">null</span> &#125; <span class="comment">// 예외는 여기서 잡힌다</span></span><br><span class="line">    <span class="keyword">val</span> o = orders.await()   <span class="comment">// 하지만 스코프는 이미 취소됐고, orders도 취소 대상이다</span></span><br><span class="line">    CustomerSummary(o, p)    <span class="comment">// 여기까지 오더라도 스코프는 원래 예외로 끝난다</span></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>payments</code>의 실패는 <code>await()</code>와 관계없이, 자식 코루틴이 실패한 시점에 부모인 스코프로 전파되어 스코프를 취소시킵니다. <code>catch</code>로 <code>await()</code>가 던진 예외는 잡을 수 있지만, 이미 취소된 스코프를 되돌릴 수는 없습니다. 그리고 블록을 빠져나올 때 <code>coroutineScope</code>는 자식의 예외를 다시 던집니다.</p>
+<h2 id="버전-3-supervisorScope"><a href="#버전-3-supervisorScope" class="headerlink" title="버전 3. supervisorScope"></a>버전 3. supervisorScope</h2><figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">getCustomerSummary</span><span class="params">(memberId: <span class="type">Long</span>)</span></span>: CustomerSummary = supervisorScope &#123;</span><br><span class="line">    <span class="keyword">val</span> orders = async &#123; orderClient.findOrders(memberId) &#125;</span><br><span class="line">    <span class="keyword">val</span> payments = async &#123; paymentClient.findPayments(memberId) &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">val</span> failed = mutableListOf&lt;String&gt;()</span><br><span class="line">    CustomerSummary(</span><br><span class="line">        orders = orders.awaitOrNull(<span class="string">&quot;orders&quot;</span>, failed),</span><br><span class="line">        payments = payments.awaitOrNull(<span class="string">&quot;payments&quot;</span>, failed),</span><br><span class="line">        failedSections = failed,</span><br><span class="line">    )</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">private</span> <span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="type">&lt;T&gt;</span> Deferred<span class="type">&lt;T&gt;</span>.<span class="title">awaitOrNull</span><span class="params">(name: <span class="type">String</span>, failed: <span class="type">MutableList</span>&lt;<span class="type">String</span>&gt;)</span></span>: T? =</span><br><span class="line">    <span class="keyword">try</span> &#123;</span><br><span class="line">        await()</span><br><span class="line">    &#125; <span class="keyword">catch</span> (e: CancellationException) &#123;</span><br><span class="line">        <span class="keyword">throw</span> e <span class="comment">// 요청 자체가 취소된 경우는 삼키지 않는다</span></span><br><span class="line">    &#125; <span class="keyword">catch</span> (e: Exception) &#123;</span><br><span class="line">        log.warn(<span class="string">&quot;&#123;&#125; 조회 실패&quot;</span>, name, e)</span><br><span class="line">        failed += name</span><br><span class="line">        <span class="literal">null</span></span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>supervisorScope</code>는 자식의 실패를 형제 코루틴과 부모에게 전파하지 않습니다. <code>async</code>로 시작한 자식이 실패하면 예외는 <code>Deferred</code>에 담겨 있다가 <code>await()</code>를 호출한 곳에서 던져지게 됩니다. 그래서 호출을 먼저 모두 시작해 두고, 결과를 모을 때 호출별로 예외를 잡을 수 있습니다. 실패한 항목은 <code>null</code>로 두고 이름은 따로 모아 둡니다.</p>
+<p><code>CancellationException</code>은 잡지 않고 다시 던집니다. 클라이언트가 커넥션을 끊어서 요청 자체가 취소된 경우까지 부분 실패로 처리하고 계속 진행하면 안 되기 때문입니다. 같은 이유로 <code>runCatching</code>도 그대로 사용하면 안 됩니다. <code>runCatching</code>은 <code>CancellationException</code>까지 잡기 때문에 취소가 무시됩니다.</p>
+<p>참고로 <code>async</code> 블록 안에서 예외를 잡아서 <code>null</code>을 반환하도록 해도 결과는 같습니다. 이 경우에는 자식이 예외로 종료되지 않기 때문에 <code>coroutineScope</code>를 사용해도 됩니다. 어떤 방식을 사용하든 예외는 호출 단위로 잡아야 하고, 취소 예외는 잡으면 안 됩니다.</p>
+<h3 id="호출별-타임아웃"><a href="#호출별-타임아웃" class="headerlink" title="호출별 타임아웃"></a>호출별 타임아웃</h3><p>실패보다 처리하기 어려운 것이 응답이 느린 경우입니다. 병렬 호출의 응답 시간은 가장 느린 호출에 의해 결정되기 때문에, 호출마다 기다릴 시간을 정해 두지 않으면 느린 서비스 하나 때문에 전체 응답이 늦어지게 됩니다. gRPC에서는 아래와 같이 데드라인으로 설정합니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">findOrders</span><span class="params">(memberId: <span class="type">Long</span>)</span></span>: FindOrdersResponse =</span><br><span class="line">    orderStub</span><br><span class="line">        .withDeadlineAfter(<span class="number">500</span>, TimeUnit.MILLISECONDS) <span class="comment">// 호출할 때마다 붙인다</span></span><br><span class="line">        .findOrders(request(memberId))</span><br></pre></td></tr></table></figure>
+
+<p>데드라인을 넘기면 해당 호출은 <code>DEADLINE_EXCEEDED</code> 상태로 실패하고, 위의 <code>awaitOrNull</code>에서 다른 실패와 동일하게 처리됩니다. 데드라인 값은 API 전체의 목표 응답 시간에서 역으로 계산해서 정합니다. 모든 호출이 병렬이라면 전체 시간은 가장 긴 데드라인 하나와 비슷하고, 앞 호출의 결과로 다음 호출을 하는 구간이 섞여 있다면 그 구간은 합으로 계산해야 합니다.</p>
+<p>여기서 실수하기 쉬운 부분이 두 가지 있습니다.</p>
+<p>첫 번째는 데드라인을 붙이는 시점입니다. <code>withDeadlineAfter</code>는 “지금부터 500ms 뒤”라는 절대 시각을 데드라인으로 가지는 새로운 스텁을 반환합니다. 그래서 스텁을 만들 때 한 번만 붙여 두고 재사용하면 그 시각이 지난 뒤의 호출은 모두 바로 실패하게 됩니다. 따라서 데드라인은 호출할 때마다 붙여야 합니다.</p>
+<p>두 번째는 코루틴의 <code>withTimeout</code>입니다. <code>withTimeout</code>으로 시간을 제한하면 <code>TimeoutCancellationException</code>이 발생하는데, 이 예외는 <code>CancellationException</code>의 하위 타입입니다. 그래서 위 코드처럼 취소 예외를 다시 던지고 있으면 타임아웃이 부분 실패가 아닌 취소로 처리되고, 결국 함수 전체가 실패하게 됩니다. 코루틴 쪽에서 시간을 제한하려면 시간이 지났을 때 <code>null</code>을 반환하는 <code>withTimeoutOrNull</code>을 사용하는 게 편합니다.</p>
+<p>참고로 gRPC 데드라인은 <code>grpc-timeout</code> 헤더로 서버에도 전달됩니다. 공식 문서에 따르면 데드라인이 지나면 서버 쪽에서도 해당 호출이 취소되기 때문에, 서버는 이걸 확인해서 이미 늦은 요청의 처리를 멈출 수 있다고 합니다.</p>
+<h3 id="버전-3의-문제점"><a href="#버전-3의-문제점" class="headerlink" title="버전 3의 문제점"></a>버전 3의 문제점</h3><p>버전 3은 실패가 눈에 잘 띄지 않게 된다는 문제가 있습니다. 일부 항목이 빠진 응답도 정상 응답으로 나가기 때문에 에러율 지표에는 보이지 않고, 특정 서비스가 계속 실패하고 있어도 모르고 지나갈 수 있습니다. 그래서 항목별 실패 횟수를 지표로 따로 남겨야 합니다. 응답을 캐시한다면 빠진 항목이 없는 응답만 캐시에 넣습니다. 일부가 빠진 응답이 캐시에 들어가면 실패했던 서비스가 복구된 뒤에도 TTL 동안은 빠진 상태로 응답이 나가게 됩니다. 그리고 호출자가 항목이 빠졌다는 사실을 알 수 있어야 하는데, 이 부분은 응답 형식으로 해결합니다.</p>
+<h2 id="응답-형식"><a href="#응답-형식" class="headerlink" title="응답 형식"></a>응답 형식</h2><p>결제 조회만 실패했을 때의 응답은 아래와 같습니다.</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;orders&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;payments&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">null</span></span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;failedSections&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;payments&quot;</span><span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>조회했는데 데이터가 없는 경우는 빈 리스트로, 조회하지 못한 경우는 <code>null</code>로 구분합니다. 실패한 항목을 빈 리스트로 채우면 호출자는 “결제 내역이 없다”고 해석하게 됩니다. 응답을 받아서 화면에 안내 문구를 보여 주는 호출자라면 이 차이가 그대로 드러납니다. “결제 내역이 없습니다”와 “지금은 결제 내역을 확인할 수 없습니다”는 전혀 다른 안내이기 때문입니다.</p>
+<p>하지만 <code>null</code>만으로는 부족해서 실패한 항목의 이름을 <code>failedSections</code>에 따로 넣어 줍니다. 값이 <code>null</code>인 필드를 제외하고 내보내도록 직렬화가 설정되어 있거나, 받는 쪽에서 필드가 없는 경우와 <code>null</code>을 동일하게 처리하면 실패했다는 표시가 사라지기 때문입니다. 리스트 대신 항목마다 상태 필드를 두는 방법도 있습니다.</p>
+<p>일부만 실패한 경우에는 HTTP 상태코드는 정상 응답 그대로 두고 응답 body에 표시합니다. 찾아보니 <code>206 Partial Content</code>는 Range 요청에 대한 응답이라서 이런 용도로 사용하는 상태코드가 아니라고 합니다. 반대로 모든 호출이 실패했거나, 없으면 응답이 성립하지 않는 항목이 실패한 경우에는 부분 응답으로 내보내지 않고 에러로 응답하는 게 좋습니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Coroutine/" rel="tag"># Coroutine</a>
+              <a href="/tags/gRPC/" rel="tag"># gRPC</a>
+              <a href="/tags/Kotlin/" rel="tag"># Kotlin</a>
+              <a href="/tags/graceful-degradation/" rel="tag"># graceful degradation</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2023/09/15/mysql-isolation-lock/" rel="prev" title="MySQL SERIALIZABLE에서 락 대기가 쌓이는 이유와 격리수준 낮추기">
+                  <i class="fa fa-angle-left"></i> MySQL SERIALIZABLE에서 락 대기가 쌓이는 이유와 격리수준 낮추기
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2025/05/22/async-thread-pool/" rel="next" title="@Async와 스레드풀 설정 정리">
+                  @Async와 스레드풀 설정 정리 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="로그인이 ID와 비밀번호 확인만으로 끝나지 않는 경우가 있습니다. 조건에 따라 본인인증이나 비밀번호 변경을 추가로 거쳐야 정식 토큰을 받을 수 있는데, 이런 단계들을 추가하면서 로그인 진입점을 하나로 합치고 어떤 단계가 필요한지는 서버의 Evaluator 체인이 순서대로 판단하도록 했습니다. 이번 글에서는 구조를 먼저 설명하기보다 두 사용자의 로그인을 처음">
+<meta property="og:type" content="article">
+<meta property="og:title" content="로그인 후 추가 인증 처리 구조">
+<meta property="og:url" content="https://doohong.github.io/2026/04/14/login-challenge-pipeline/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="로그인이 ID와 비밀번호 확인만으로 끝나지 않는 경우가 있습니다. 조건에 따라 본인인증이나 비밀번호 변경을 추가로 거쳐야 정식 토큰을 받을 수 있는데, 이런 단계들을 추가하면서 로그인 진입점을 하나로 합치고 어떤 단계가 필요한지는 서버의 Evaluator 체인이 순서대로 판단하도록 했습니다. 이번 글에서는 구조를 먼저 설명하기보다 두 사용자의 로그인을 처음">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2026-04-14T11:40:00.000Z">
+<meta property="article:modified_time" content="2026-04-14T11:40:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Chain of Responsibility">
+<meta property="article:tag" content="Redis">
+<meta property="article:tag" content="Strategy">
+<meta property="article:tag" content="인증">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2026/04/14/login-challenge-pipeline/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2026/04/14/login-challenge-pipeline/","path":"2026/04/14/login-challenge-pipeline/","title":"로그인 후 추가 인증 처리 구조"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>로그인 후 추가 인증 처리 구조 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%82%AC%EC%9A%A9%EC%9E%90-A-%EC%B6%94%EA%B0%80-%EC%9D%B8%EC%A6%9D-%EC%97%86%EC%9D%8C"><span class="nav-number">1.</span> <span class="nav-text">사용자 A (추가 인증 없음)</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%82%AC%EC%9A%A9%EC%9E%90-B-%EB%B3%B8%EC%9D%B8%EC%9D%B8%EC%A6%9D-%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8-%EB%B3%80%EA%B2%BD-%ED%95%84%EC%9A%94"><span class="nav-number">2.</span> <span class="nav-text">사용자 B (본인인증, 비밀번호 변경 필요)</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Evaluator-%EC%B2%B4%EC%9D%B8"><span class="nav-number">3.</span> <span class="nav-text">Evaluator 체인</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%9E%84%EC%8B%9C-%ED%86%A0%ED%81%B0"><span class="nav-number">4.</span> <span class="nav-text">임시 토큰</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%98%88%EC%99%B8-%EC%BC%80%EC%9D%B4%EC%8A%A4"><span class="nav-number">5.</span> <span class="nav-text">예외 케이스</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2026/04/14/login-challenge-pipeline/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="로그인 후 추가 인증 처리 구조 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          로그인 후 추가 인증 처리 구조
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2026-04-14 20:40:00" itemprop="dateCreated datePublished" datetime="2026-04-14T20:40:00+09:00">2026-04-14</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Architecture/" itemprop="url" rel="index"><span itemprop="name">Architecture</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2026/04/14/login-challenge-pipeline/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2026/04/14/login-challenge-pipeline/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>로그인이 ID와 비밀번호 확인만으로 끝나지 않는 경우가 있습니다. 조건에 따라 본인인증이나 비밀번호 변경을 추가로 거쳐야 정식 토큰을 받을 수 있는데, 이런 단계들을 추가하면서 로그인 진입점을 하나로 합치고 어떤 단계가 필요한지는 서버의 Evaluator 체인이 순서대로 판단하도록 했습니다.</p>
+<p>이번 글에서는 구조를 먼저 설명하기보다 두 사용자의 로그인을 처음부터 끝까지 따라가 본 다음, 그때 서버에서는 어떤 처리를 했는지 정리해 보겠습니다. 요청 경로와 필드 이름은 설명을 위해 임의로 만든 것입니다.</p>
+<h2 id="사용자-A-추가-인증-없음"><a href="#사용자-A-추가-인증-없음" class="headerlink" title="사용자 A (추가 인증 없음)"></a>사용자 A (추가 인증 없음)</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">① POST /login</span><br><span class="line">   요청  &#123; &quot;loginId&quot;: &quot;…&quot;, &quot;password&quot;: &quot;…&quot; &#125;</span><br><span class="line">   응답  &#123; &quot;result&quot;: &quot;LOGGED_IN&quot;, &quot;accessToken&quot;: &quot;…&quot; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>사용자 A는 요청 한 번으로 로그인이 끝납니다. 서버는 비밀번호를 검증한 뒤 추가 단계가 필요한지 확인했고, 필요한 단계가 없어서 바로 정식 토큰을 발급했습니다.</p>
+<h2 id="사용자-B-본인인증-비밀번호-변경-필요"><a href="#사용자-B-본인인증-비밀번호-변경-필요" class="headerlink" title="사용자 B (본인인증, 비밀번호 변경 필요)"></a>사용자 B (본인인증, 비밀번호 변경 필요)</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">① POST /login</span><br><span class="line">   요청  &#123; &quot;loginId&quot;: &quot;…&quot;, &quot;password&quot;: &quot;…&quot; &#125;</span><br><span class="line">   응답  &#123; &quot;result&quot;: &quot;CHALLENGE_REQUIRED&quot;, &quot;challenge&quot;: &quot;IDENTITY_VERIFICATION&quot;, &quot;challengeToken&quot;: &quot;T1&quot; &#125;</span><br><span class="line"></span><br><span class="line">② POST /login/challenges/identity-verification</span><br><span class="line">   요청  &#123; &quot;challengeToken&quot;: &quot;T1&quot;, (본인인증 결과) &#125;</span><br><span class="line">   응답  &#123; &quot;result&quot;: &quot;CHALLENGE_REQUIRED&quot;, &quot;challenge&quot;: &quot;PASSWORD_CHANGE&quot;, &quot;challengeToken&quot;: &quot;T2&quot; &#125;</span><br><span class="line"></span><br><span class="line">③ POST /login/challenges/password-change</span><br><span class="line">   요청  &#123; &quot;challengeToken&quot;: &quot;T2&quot;, &quot;newPassword&quot;: &quot;…&quot; &#125;</span><br><span class="line">   응답  &#123; &quot;result&quot;: &quot;LOGGED_IN&quot;, &quot;accessToken&quot;: &quot;…&quot; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>사용자 B는 본인인증과 비밀번호 변경이 모두 필요한 경우입니다. 위 요청과 응답에서 세 가지를 확인할 수 있습니다.</p>
+<p>먼저 ID와 비밀번호는 ①에서 한 번만 검증합니다. ②와 ③ 요청에는 로그인 비밀번호를 다시 보내지 않고, 서버가 발급한 임시 토큰이 ①을 통과한 바로 그 로그인이라는 것을 대신 증명해 줍니다.</p>
+<p>그리고 임시 토큰은 단계마다 바뀝니다. T1은 ②의 처리가 끝나면 삭제되고, ③에서는 ②의 응답으로 받은 T2를 사용합니다.</p>
+<p>마지막으로 클라이언트는 어떤 단계가 몇 개 남았는지 알지 못합니다. 응답이 “추가 인증 필요”이면 응답에 적힌 단계의 화면을 띄우고 해당 단계의 엔드포인트를 호출하는데, 이 과정을 “추가 인증 필요” 응답이 오지 않을 때까지 반복하게 됩니다. 의사 코드로 표현하면 아래와 같습니다.</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">response = login(id, password)</span><br><span class="line">while (response가 &quot;추가 인증 필요&quot;) &#123;</span><br><span class="line">    input = response.challenge에 해당하는 화면에서 받은 입력</span><br><span class="line">    response = 해당 단계 엔드포인트 호출(response.challengeToken, input)</span><br><span class="line">&#125;</span><br><span class="line">// 루프를 나오면 response에 정식 토큰이 있다</span><br></pre></td></tr></table></figure>
+
+<p>사용자 A는 이 루프를 한 번도 돌지 않은 경우이고 사용자 B는 두 번 돈 경우인데, 클라이언트 코드는 동일합니다.</p>
+<h2 id="Evaluator-체인"><a href="#Evaluator-체인" class="headerlink" title="Evaluator 체인"></a>Evaluator 체인</h2><p>이제 서버에서 어떻게 처리했는지 보겠습니다. 먼저 다음 단계를 결정하는 부분입니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">interface</span> <span class="title class_">ChallengeEvaluator</span> &#123;</span><br><span class="line">    <span class="keyword">val</span> type: ChallengeType</span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">isRequired</span><span class="params">(context: <span class="type">LoginContext</span>)</span></span>: <span class="built_in">Boolean</span></span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">data</span> <span class="keyword">class</span> <span class="title class_">NextChallenge</span>(</span><br><span class="line">    <span class="keyword">val</span> type: ChallengeType,</span><br><span class="line">    <span class="keyword">val</span> remaining: List&lt;ChallengeType&gt;, <span class="comment">// 이 단계 다음에 평가할 단계들</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">ChallengePipeline</span>(<span class="keyword">private</span> <span class="keyword">val</span> evaluators: List&lt;ChallengeEvaluator&gt;) &#123;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">val</span> allTypes: List&lt;ChallengeType&gt; = evaluators.map &#123; it.type &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">/** candidates를 순서대로 평가해서 처음으로 필요한 단계를 찾는다. 없으면 null */</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">next</span><span class="params">(context: <span class="type">LoginContext</span>, candidates: <span class="type">List</span>&lt;<span class="type">ChallengeType</span>&gt; = allTypes)</span></span>: NextChallenge? &#123;</span><br><span class="line">        candidates.forEachIndexed &#123; index, type -&gt;</span><br><span class="line">            <span class="keyword">val</span> evaluator = evaluators.first &#123; it.type == type &#125;</span><br><span class="line">            <span class="keyword">if</span> (evaluator.isRequired(context)) &#123;</span><br><span class="line">                <span class="keyword">return</span> NextChallenge(type, candidates.drop(index + <span class="number">1</span>))</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="keyword">return</span> <span class="literal">null</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@Configuration</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">ChallengeConfig</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="comment">/** 평가 순서는 이 목록의 순서로 정한다 */</span></span><br><span class="line">    <span class="meta">@Bean</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">challengePipeline</span><span class="params">(</span></span></span><br><span class="line"><span class="params"><span class="function">        identityVerification: <span class="type">IdentityVerificationEvaluator</span>,</span></span></span><br><span class="line"><span class="params"><span class="function">        passwordChange: <span class="type">PasswordChangeEvaluator</span>,</span></span></span><br><span class="line"><span class="params"><span class="function">    )</span></span> = ChallengePipeline(listOf(identityVerification, passwordChange))</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Evaluator 하나는 “이 회원에게 지금 이 단계가 필요한지”만 판단합니다. 단계마다 판단 기준이 다르기 때문에 Strategy 패턴이고, 파이프라인이 Evaluator를 순서대로 확인하다가 처음으로 “필요하다”고 판단한 곳에서 멈추기 때문에 Chain of Responsibility 패턴입니다. 평가 순서는 설정의 목록 한 곳에서 정했습니다. 사용자 B를 위 코드에 대입해 보면 아래와 같습니다.</p>
+<table>
+<thead>
+<tr>
+<th>시점</th>
+<th>본인인증 Evaluator</th>
+<th>비밀번호 변경 Evaluator</th>
+<th><code>next()</code> 결과</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>① 비밀번호 검증 직후</td>
+<td>필요</td>
+<td>(평가 안 함)</td>
+<td>본인인증, 남은 단계는 비밀번호 변경</td>
+</tr>
+<tr>
+<td>② 본인인증 처리 직후</td>
+<td>(평가 안 함)</td>
+<td>필요</td>
+<td>비밀번호 변경, 남은 단계 없음</td>
+</tr>
+<tr>
+<td>③ 비밀번호 변경 직후</td>
+<td>(평가 안 함)</td>
+<td>(평가 안 함)</td>
+<td><code>null</code>, 정식 토큰 발급</td>
+</tr>
+</tbody></table>
+<p>사용자 A는 ① 시점에 두 Evaluator가 모두 “필요 없음”이라서 바로 <code>null</code>이 나옵니다.</p>
+<p>위 표처럼 단계가 끝나면 체인을 처음부터 다시 평가하지 않고, 남은 단계부터 이어서 평가합니다. ①에서 본인인증이 필요하다고 판단할 때 그 뒤에 남은 단계 목록을 세션에 같이 저장해 두고, ②가 끝나면 그 목록만 다시 평가하는 방식입니다. 남은 단계도 그 시점의 상태로 다시 평가하기 때문에, 그사이에 필요 없어진 단계는 건너뛰게 됩니다.</p>
+<p>처음부터 다시 평가하는 방법도 있습니다. 다만 그렇게 하면 본인인증처럼 통과 여부가 DB에 남지 않는 단계는 다음 평가에서 또 “필요”로 나오기 때문에, 통과 기록을 세션에 따로 저장해 두어야 합니다. 어느 쪽이든 다음 단계는 서버가 저장해 둔 세션을 기준으로 정하고, 클라이언트가 “이 단계를 완료했다”고 보낸 값은 근거로 쓰지 않습니다.</p>
+<p>또한 정식 토큰을 발급하는 곳은 한 군데여야 합니다. 로그인 진입점과 모든 단계의 엔드포인트는 각자의 처리를 끝낸 뒤 모두 아래 함수를 호출합니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">/** 로그인 진입점은 전체 단계로, 단계 엔드포인트는 세션에 저장된 남은 단계로 호출한다 */</span></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">proceed</span><span class="params">(context: <span class="type">LoginContext</span>, candidates: <span class="type">List</span>&lt;<span class="type">ChallengeType</span>&gt; = pipeline.allTypes)</span></span>: LoginResult =</span><br><span class="line">    <span class="keyword">when</span> (<span class="keyword">val</span> next = pipeline.next(context, candidates)) &#123;</span><br><span class="line">        <span class="literal">null</span> -&gt; LoginResult.LoggedIn(tokenIssuer.issue(context.memberId))</span><br><span class="line">        <span class="keyword">else</span> -&gt; LoginResult.ChallengeRequired(</span><br><span class="line">            next.type,</span><br><span class="line">            sessionStore.issue(LoginSession(context.memberId, next.type, next.remaining), ttl),</span><br><span class="line">        )</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>단계별 엔드포인트에서 각자 정식 토큰을 발급하게 되면 체인을 거치지 않고 로그인이 완료되는 경로가 생기기 때문입니다.</p>
+<p>새로운 단계를 추가할 때는 Evaluator 구현체와 해당 단계의 전용 엔드포인트를 만들고, 평가 순서를 정해 둔 목록에 추가하면 됩니다. 단계의 우선순위를 바꿀 때도 이 목록의 순서만 바꾸면 되고, 파이프라인과 기존 Evaluator, 로그인 진입점은 수정하지 않아도 됩니다.</p>
+<h2 id="임시-토큰"><a href="#임시-토큰" class="headerlink" title="임시 토큰"></a>임시 토큰</h2><p>임시 토큰은 UUID를 Redis에 짧은 TTL로 저장한 것입니다. 토큰 자체에는 아무 정보도 없고 누구의 로그인인지는 Redis에만 저장되어 있기 때문에, 서버에서 키를 삭제하면 그 즉시 사용할 수 없게 됩니다. 정식 토큰과는 형식도 저장소도 다르기 때문에 다른 API의 인증은 통과하지 못하고, 단계 엔드포인트에서만 의미가 있습니다. 토큰 값은 추측할 수 없어야 하는데, <code>UUID.randomUUID()</code>는 내부적으로 <code>SecureRandom</code>을 사용한다고 합니다. 사용자 B의 경우 토큰은 아래와 같이 처리되었습니다.</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">① 본인인증이 필요하다고 판단 → T1(본인인증용) 발급, 세션을 Redis에 저장</span><br><span class="line">② T1로 세션 조회, 본인인증용인지 확인 → 본인인증 처리 → 남은 단계 평가 → T2(비밀번호 변경용) 발급 → T1 삭제</span><br><span class="line">③ T2로 세션 조회, 비밀번호 변경용인지 확인 → 비밀번호 변경 → 남은 단계 없음 → 정식 토큰 발급 → T2 삭제 (사용할 수 있는 임시 토큰은 남지 않음)</span><br></pre></td></tr></table></figure>
+
+<p>토큰을 발급하고 조회하는 코드는 아래와 같습니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">data</span> <span class="keyword">class</span> <span class="title class_">LoginSession</span>(</span><br><span class="line">    <span class="keyword">val</span> memberId: <span class="built_in">Long</span>,</span><br><span class="line">    <span class="keyword">val</span> challenge: ChallengeType,       <span class="comment">// 이 토큰으로 진행할 수 있는 단계</span></span><br><span class="line">    <span class="keyword">val</span> remaining: List&lt;ChallengeType&gt;, <span class="comment">// 이 단계 다음에 평가할 단계들</span></span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="meta">@Component</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">LoginSessionStore</span>(</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> redis: StringRedisTemplate,</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> objectMapper: ObjectMapper,</span><br><span class="line">) &#123;</span><br><span class="line"></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">issue</span><span class="params">(session: <span class="type">LoginSession</span>, ttl: <span class="type">Duration</span>)</span></span>: String &#123;</span><br><span class="line">        <span class="keyword">val</span> token = UUID.randomUUID().toString()</span><br><span class="line">        <span class="keyword">val</span> ops = redis.opsForValue()</span><br><span class="line">        <span class="comment">// 진행 중이던 세션이 있으면 지운다(회원당 하나)</span></span><br><span class="line">        ops.getAndDelete(memberKey(session.memberId))?.let &#123; redis.delete(tokenKey(it)) &#125;</span><br><span class="line">        ops.<span class="keyword">set</span>(tokenKey(token), objectMapper.writeValueAsString(session), ttl)</span><br><span class="line">        ops.<span class="keyword">set</span>(memberKey(session.memberId), token, ttl)</span><br><span class="line">        <span class="keyword">return</span> token</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">/** 토큰이 없거나 만료되었으면 null. 다른 단계용으로 발급된 토큰이면 예외 */</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">find</span><span class="params">(token: <span class="type">String</span>, expected: <span class="type">ChallengeType</span>)</span></span>: LoginSession? &#123;</span><br><span class="line">        <span class="keyword">val</span> session = redis.opsForValue().<span class="keyword">get</span>(tokenKey(token))</span><br><span class="line">            ?.let &#123; objectMapper.readValue(it, LoginSession::<span class="keyword">class</span>.java) &#125;</span><br><span class="line">            ?: <span class="keyword">return</span> <span class="literal">null</span></span><br><span class="line">        <span class="keyword">if</span> (session.challenge != expected) <span class="keyword">throw</span> ChallengeMismatchException()</span><br><span class="line">        <span class="keyword">return</span> session</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">/** 단계 처리가 성공한 뒤에 호출한다 */</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">delete</span><span class="params">(token: <span class="type">String</span>)</span></span> &#123;</span><br><span class="line">        redis.delete(tokenKey(token))</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">private</span> <span class="function"><span class="keyword">fun</span> <span class="title">tokenKey</span><span class="params">(token: <span class="type">String</span>)</span></span> = <span class="string">&quot;login:token:<span class="variable">$token</span>&quot;</span></span><br><span class="line">    <span class="keyword">private</span> <span class="function"><span class="keyword">fun</span> <span class="title">memberKey</span><span class="params">(memberId: <span class="type">Long</span>)</span></span> = <span class="string">&quot;login:member:<span class="variable">$memberId</span>&quot;</span></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>단계 엔드포인트에서는 이 저장소를 아래 순서로 사용합니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">verifyIdentity</span><span class="params">(token: <span class="type">String</span>, input: <span class="type">IdentityInput</span>)</span></span>: LoginResult &#123;</span><br><span class="line">    <span class="keyword">val</span> session = sessionStore.find(token, ChallengeType.IDENTITY_VERIFICATION)</span><br><span class="line">        ?: <span class="keyword">throw</span> InvalidChallengeTokenException()</span><br><span class="line">    identityVerifier.verify(session.memberId, input) <span class="comment">// 실패하면 예외가 발생하고 세션은 그대로 남는다</span></span><br><span class="line">    <span class="keyword">val</span> result = proceed(LoginContext(session.memberId), session.remaining)</span><br><span class="line">    sessionStore.delete(token)</span><br><span class="line">    <span class="keyword">return</span> result</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>세션에는 회원 ID와 함께 이 토큰으로 진행할 수 있는 단계를 저장해 두고, 단계 엔드포인트는 조회한 세션이 자기 단계용으로 발급된 것인지 먼저 확인합니다. 이 확인이 없으면 본인인증용으로 받은 T1을 들고 비밀번호 변경 엔드포인트를 먼저 호출해서, 본인인증을 건너뛴 채로 비밀번호를 바꿀 수 있게 됩니다. 앞에서 말한 남은 단계 목록도 같은 값에 넣어 두었고, 본인인증 결과처럼 다음 단계에서 다시 써야 하는 값이 있다면 그것도 여기에 담아서 다음 토큰을 발급할 때 넘겨 주면 됩니다.</p>
+<p>세션은 단계 처리가 성공한 뒤에 삭제했습니다. 인증번호를 잘못 입력한 것처럼 단계 처리에 실패하면 예외가 발생하고 세션은 그대로 남아 있기 때문에, TTL 안에서는 같은 토큰으로 다시 시도할 수 있습니다. 조회와 삭제를 한 번에 하는 <code>GETDEL</code>로 토큰을 꺼내면서 지우는 방법도 있는데, 이렇게 하면 토큰을 더 엄격하게 한 번만 쓰게 할 수 있지만 단계 처리에 실패했을 때 같은 토큰으로는 다시 시도할 수 없습니다. 그래서 실패할 때마다 새 토큰을 발급하거나 처음부터 다시 로그인하게 해야 합니다. 참고로 <code>GETDEL</code>은 Redis 6.2부터 지원한다고 합니다.</p>
+<p>키는 두 가지를 저장합니다. 토큰으로 세션을 조회하는 키와 회원으로 현재 토큰을 조회하는 키입니다. 회원당 진행 중인 로그인 세션을 하나만 유지하려면 새로운 세션을 만들 때 이전 토큰을 찾아서 삭제할 수 있어야 하기 때문입니다. 다만 예제의 <code>issue</code>는 여러 개의 명령으로 되어 있어서 같은 회원의 로그인 요청이 동시에 들어오면 세션이 두 개 남을 수 있습니다. 엄격하게 하나만 보장하려면 Lua 스크립트로 묶어서 처리하면 됩니다.</p>
+<h2 id="예외-케이스"><a href="#예외-케이스" class="headerlink" title="예외 케이스"></a>예외 케이스</h2><p>위의 두 사용자는 모두 한 번에 끝까지 진행된 경우입니다. 그렇지 않은 경우에 대비해서 미리 정해 두어야 할 부분이 세 가지 있습니다.</p>
+<p>첫 번째는 단계 검증에 실패한 경우입니다. 위에서처럼 세션을 성공한 뒤에 삭제하면 같은 토큰으로 다시 시도할 수 있는데, 그만큼 시도 횟수 제한을 같이 정해 두어야 합니다. 이때 횟수를 토큰 단위로만 세면 다시 로그인해서 새 토큰을 받을 때마다 처음부터 다시 세어지기 때문에, 회원 단위로 세는 게 좋습니다.</p>
+<p>두 번째는 토큰이 유효하지 않게 된 경우입니다. TTL이 만료되었거나, 다른 곳에서 같은 회원의 로그인을 새로 시작해서 진행 중이던 세션이 교체된 경우입니다. 클라이언트는 이 응답을 받으면 로그인 화면으로 돌아가야 합니다. 루프 안에서 같은 요청을 다시 보내면 루프가 끝나지 않게 됩니다.</p>
+<p>세 번째는 클라이언트가 모르는 단계를 받은 경우입니다. 서버에 새로운 단계를 추가하면 구버전 클라이언트는 처음 보는 단계 종류를 받게 됩니다. 모르는 종류를 받았을 때의 기본 동작(업데이트 안내 등)이 클라이언트에 먼저 구현되어 있어야 서버에서 단계를 자유롭게 추가할 수 있습니다.</p>
+<p>참고로 기존 로그인 API는 클라이언트가 새로운 진입점으로 전환할 때까지 함께 유지했습니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Redis/" rel="tag"># Redis</a>
+              <a href="/tags/%EC%9D%B8%EC%A6%9D/" rel="tag"># 인증</a>
+              <a href="/tags/Chain-of-Responsibility/" rel="tag"># Chain of Responsibility</a>
+              <a href="/tags/Strategy/" rel="tag"># Strategy</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/03/10/dms-cdc-kafka-migration/" rel="prev" title="AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기">
+                  <i class="fa fa-angle-left"></i> AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/05/12/webclient-idle-connection/" rel="next" title="WebClient Connection prematurely closed 에러와 maxIdleTime 설정">
+                  WebClient Connection prematurely closed 에러와 maxIdleTime 설정 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

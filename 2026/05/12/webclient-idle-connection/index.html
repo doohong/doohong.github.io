@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="외부 API를 WebClient로 호출하는 서버에서 아래 에러가 간헐적으로 발생했다. 커넥션 풀에 maxIdleTime과 maxLifeTime을 설정하고, 조회 요청에는 재시도를 넣어서 대응했다. 원인과 설정 방법을 간단히 정리한다. 에러 메시지1reactor.netty.http.client.PrematureCloseException: Connection">
+<meta property="og:type" content="article">
+<meta property="og:title" content="WebClient Connection prematurely closed 에러와 maxIdleTime 설정">
+<meta property="og:url" content="https://doohong.github.io/2026/05/12/webclient-idle-connection/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="외부 API를 WebClient로 호출하는 서버에서 아래 에러가 간헐적으로 발생했다. 커넥션 풀에 maxIdleTime과 maxLifeTime을 설정하고, 조회 요청에는 재시도를 넣어서 대응했다. 원인과 설정 방법을 간단히 정리한다. 에러 메시지1reactor.netty.http.client.PrematureCloseException: Connection">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2026-05-12T14:10:00.000Z">
+<meta property="article:modified_time" content="2026-05-12T14:10:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="Connection Pool">
+<meta property="article:tag" content="Reactor Netty">
+<meta property="article:tag" content="WebClient">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2026/05/12/webclient-idle-connection/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2026/05/12/webclient-idle-connection/","path":"2026/05/12/webclient-idle-connection/","title":"WebClient Connection prematurely closed 에러와 maxIdleTime 설정"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>WebClient Connection prematurely closed 에러와 maxIdleTime 설정 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%97%90%EB%9F%AC-%EB%A9%94%EC%8B%9C%EC%A7%80"><span class="nav-number">1.</span> <span class="nav-text">에러 메시지</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%97%90%EB%9F%AC%EC%9D%98-%EC%9D%98%EB%AF%B8"><span class="nav-number">2.</span> <span class="nav-text">에러의 의미</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%9B%90%EC%9D%B8"><span class="nav-number">3.</span> <span class="nav-text">원인</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%ED%95%B4%EA%B2%B0-%EB%B0%A9%EB%B2%95"><span class="nav-number">4.</span> <span class="nav-text">해결 방법</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%9E%AC%EC%8B%9C%EB%8F%84"><span class="nav-number">5.</span> <span class="nav-text">재시도</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%ED%99%95%EC%9D%B8-%EB%B0%A9%EB%B2%95"><span class="nav-number">6.</span> <span class="nav-text">확인 방법</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2026/05/12/webclient-idle-connection/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="WebClient Connection prematurely closed 에러와 maxIdleTime 설정 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          WebClient Connection prematurely closed 에러와 maxIdleTime 설정
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2026-05-12 23:10:00" itemprop="dateCreated datePublished" datetime="2026-05-12T23:10:00+09:00">2026-05-12</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Spring/" itemprop="url" rel="index"><span itemprop="name">Spring</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2026/05/12/webclient-idle-connection/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2026/05/12/webclient-idle-connection/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>외부 API를 WebClient로 호출하는 서버에서 아래 에러가 간헐적으로 발생했다. 커넥션 풀에 <code>maxIdleTime</code>과 <code>maxLifeTime</code>을 설정하고, 조회 요청에는 재시도를 넣어서 대응했다. 원인과 설정 방법을 간단히 정리한다.</p>
+<h2 id="에러-메시지"><a href="#에러-메시지" class="headerlink" title="에러 메시지"></a>에러 메시지</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">reactor.netty.http.client.PrematureCloseException: Connection prematurely closed BEFORE response</span><br></pre></td></tr></table></figure>
+
+<h2 id="에러의-의미"><a href="#에러의-의미" class="headerlink" title="에러의 의미"></a>에러의 의미</h2><p>요청을 보낸 커넥션이 응답을 받기 전에 닫혔다는 의미다. 커넥션을 맺지 못했거나 응답이 늦어서 발생하는 에러와는 다르고, 이미 맺어 둔 커넥션이 요청 도중에 끊어진 경우다. 참고로 메시지 끝이 <code>DURING response</code>인 경우는 응답을 받는 도중에 끊긴 것이라 원인을 따로 확인해야 한다.</p>
+<h2 id="원인"><a href="#원인" class="headerlink" title="원인"></a>원인</h2><p>Reactor Netty는 요청이 끝난 커넥션을 닫지 않고 커넥션 풀에 넣어 두었다가 재사용한다. 그런데 공식 문서를 보면 풀의 <code>maxIdleTime</code>은 기본값이 따로 지정되어 있지 않아서, 설정하지 않으면 idle 커넥션이 계속 남아 있게 된다.</p>
+<p>하지만 상대 쪽은 idle 커넥션을 그렇게 오래 유지하지 않는다. 상대 서버의 keep-alive timeout이나 중간에 있는 로드밸런서, NAT 장비의 idle timeout이 지나면 커넥션을 끊는다. 상대가 커넥션을 끊는 시점과 이쪽에서 그 커넥션을 풀에서 가져와 요청을 보내는 시점이 겹치거나, 끊겼다는 사실이 이쪽에 전달되지 않은 상태로 재사용되면 이미 끊긴 커넥션으로 요청을 보내게 된다. 찾아보니 Reactor Netty FAQ에서도 이 에러의 원인으로 클라이언트와 서버 사이의 프록시나 로드밸런서가 idle 커넥션을 끊거나, 아무 신호 없이 버리는 경우를 먼저 들고 있다.</p>
+<p>이 에러가 간헐적으로 발생하는 이유도 이 때문이다. 요청이 계속 들어오는 동안에는 커넥션이 idle 상태가 될 틈이 없고, 한동안 사용되지 않다가 재사용될 때만 발생한다.</p>
+<h2 id="해결-방법"><a href="#해결-방법" class="headerlink" title="해결 방법"></a>해결 방법</h2><p>상대가 끊기 전에 이쪽에서 먼저 커넥션을 닫도록 커넥션 풀을 설정한다. 기존에는 커넥션 풀에 idle 시간도, 최대 유지 시간도 설정되어 있지 않아서 두 값을 새로 설정했다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">val</span> provider = ConnectionProvider.builder(<span class="string">&quot;external-api&quot;</span>)</span><br><span class="line">    .maxIdleTime(Duration.ofSeconds(<span class="number">20</span>))  <span class="comment">// 상대의 idle timeout보다 짧게</span></span><br><span class="line">    .maxLifeTime(Duration.ofMinutes(<span class="number">5</span>))   <span class="comment">// 만들어진 지 오래된 커넥션도 정리</span></span><br><span class="line">    .build()</span><br><span class="line"></span><br><span class="line"><span class="keyword">val</span> webClient = WebClient.builder()</span><br><span class="line">    .clientConnector(ReactorClientHttpConnector(HttpClient.create(provider)))</span><br><span class="line">    .build()</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><code>maxIdleTime</code>보다 오래 idle 상태였던 커넥션은 재사용하지 않고 닫는다. 상대의 idle timeout보다 짧게 설정해야 한다.</li>
+<li><code>maxLifeTime</code>은 커넥션이 만들어진 뒤 지난 시간을 기준으로 닫는 설정이고, 이것도 기본값은 지정되어 있지 않다. 계속 사용되던 커넥션이라도 이 시간이 지나면 새 커넥션으로 바뀐다. 상대가 커넥션의 최대 유지 시간을 따로 두고 있는 경우에 대비할 수 있다.</li>
+<li>위 코드의 숫자는 예시다. 상대의 timeout을 모르면 일단 짧게 잡고 에러 추이를 보면서 조정한다. 너무 짧으면 커넥션을 자주 새로 맺게 되어 TLS 핸드셰이크가 늘어난다.</li>
+</ul>
+<p>두 조건은 기본적으로 커넥션을 풀에서 꺼내거나 반납할 때 검사한다. 주기적으로 검사해서 미리 정리하고 싶다면 <code>evictInBackground</code>로 검사 주기를 지정하는 방법도 있다.</p>
+<h2 id="재시도"><a href="#재시도" class="headerlink" title="재시도"></a>재시도</h2><p>풀 설정을 적용해도 에러가 0이 되지는 않는다. 검사를 통과한 직후에 상대가 커넥션을 끊는 경우는 여전히 남는다. 그래서 조회(GET) 요청에 한해서, 원인이 <code>PrematureCloseException</code>이면 바로 최대 2번까지 재시도하도록 했다. POST 요청은 재시도하지 않는다. <code>BEFORE response</code>는 응답을 받지 못했다는 뜻이지 상대가 요청을 처리하지 않았다는 보장은 없어서, 다시 보내면 같은 요청이 두 번 처리될 수 있기 때문이다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">webClient.<span class="keyword">get</span>()</span><br><span class="line">    .uri(<span class="string">&quot;/items/&#123;id&#125;&quot;</span>, id)</span><br><span class="line">    .retrieve()</span><br><span class="line">    .bodyToMono&lt;ItemResponse&gt;()</span><br><span class="line">    .retryWhen(Retry.max(<span class="number">2</span>).filter &#123; it.cause <span class="keyword">is</span> PrematureCloseException &#125;)</span><br></pre></td></tr></table></figure>
+
+<p>WebClient에서는 Reactor Netty에서 발생한 예외가 <code>WebClientRequestException</code>으로 감싸져서 전달되기 때문에(Spring 5.3부터) <code>cause</code>를 확인한다. <code>Retry.max</code>는 backoff 없이 바로 다시 요청을 보내고, 다시 보낼 때는 풀에서 새 커넥션을 가져온다.</p>
+<h2 id="확인-방법"><a href="#확인-방법" class="headerlink" title="확인 방법"></a>확인 방법</h2><ul>
+<li>적용 전에는 에러가 요청이 적은 시간대나, 한동안 호출이 없다가 다시 호출한 첫 요청에 몰려 있는지 확인한다. 그렇다면 idle 커넥션이 원인일 가능성이 높다.</li>
+<li>적용 후에는 같은 시간대의 에러 수를 비교한다.</li>
+</ul>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/WebClient/" rel="tag"># WebClient</a>
+              <a href="/tags/Reactor-Netty/" rel="tag"># Reactor Netty</a>
+              <a href="/tags/Connection-Pool/" rel="tag"># Connection Pool</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/04/14/login-challenge-pipeline/" rel="prev" title="로그인 후 추가 인증 처리 구조">
+                  <i class="fa fa-angle-left"></i> 로그인 후 추가 인증 처리 구조
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/06/02/bff-to-config-gateway/" rel="next" title="BFF를 설정 기반 게이트웨이로 전환한 과정">
+                  BFF를 설정 기반 게이트웨이로 전환한 과정 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

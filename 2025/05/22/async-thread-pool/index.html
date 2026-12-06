@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="알림을 보내는 Spring 이벤트 리스너가 @Async로 비동기 처리되고 있었는데, 스레드풀을 거치지 않고 호출될 때마다 스레드를 새로 생성하는 SimpleAsyncTaskExecutor에서 실행되고 있었습니다. 요청이 몰리면 그만큼 스레드가 늘어나기 때문에 OOM이 발생할 위험이 있는 구조였습니다. 처음에는 알림 전용 스레드풀을 만들어서 @Async에 지">
+<meta property="og:type" content="article">
+<meta property="og:title" content="@Async와 스레드풀 설정 정리">
+<meta property="og:url" content="https://doohong.github.io/2025/05/22/async-thread-pool/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="알림을 보내는 Spring 이벤트 리스너가 @Async로 비동기 처리되고 있었는데, 스레드풀을 거치지 않고 호출될 때마다 스레드를 새로 생성하는 SimpleAsyncTaskExecutor에서 실행되고 있었습니다. 요청이 몰리면 그만큼 스레드가 늘어나기 때문에 OOM이 발생할 위험이 있는 구조였습니다. 처음에는 알림 전용 스레드풀을 만들어서 @Async에 지">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2025-05-22T11:10:00.000Z">
+<meta property="article:modified_time" content="2025-05-22T11:10:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="@Async">
+<meta property="article:tag" content="Coroutine">
+<meta property="article:tag" content="Spring">
+<meta property="article:tag" content="ThreadPoolTaskExecutor">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2025/05/22/async-thread-pool/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2025/05/22/async-thread-pool/","path":"2025/05/22/async-thread-pool/","title":"@Async와 스레드풀 설정 정리"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>@Async와 스레드풀 설정 정리 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#Executor-%EC%84%A0%ED%83%9D-%EC%88%9C%EC%84%9C"><span class="nav-number">1.</span> <span class="nav-text">Executor 선택 순서</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Executor-%ED%99%95%EC%9D%B8-%EB%B0%A9%EB%B2%95"><span class="nav-number">2.</span> <span class="nav-text">Executor 확인 방법</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%8A%A4%EB%A0%88%EB%93%9C%EB%A5%BC-%EB%A7%A4%EB%B2%88-%EC%83%9D%EC%84%B1%ED%95%A0-%EB%95%8C%EC%9D%98-%EB%AC%B8%EC%A0%9C"><span class="nav-number">3.</span> <span class="nav-text">스레드를 매번 생성할 때의 문제</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%8A%A4%EB%A0%88%EB%93%9C%EA%B0%80-%EB%8A%98%EC%96%B4%EB%82%98%EB%8A%94-%EC%88%9C%EC%84%9C"><span class="nav-number">4.</span> <span class="nav-text">스레드가 늘어나는 순서</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EA%B1%B0%EC%A0%88-%EC%A0%95%EC%B1%85"><span class="nav-number">5.</span> <span class="nav-text">거절 정책</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%A2%85%EB%A3%8C-%EC%8B%9C-%EB%82%A8%EC%9D%80-%EC%9E%91%EC%97%85"><span class="nav-number">6.</span> <span class="nav-text">종료 시 남은 작업</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%EC%BD%94%EB%A3%A8%ED%8B%B4%EA%B3%BC-%EB%B9%84%EB%8F%99%EA%B8%B0-%ED%81%B4%EB%9D%BC%EC%9D%B4%EC%96%B8%ED%8A%B8%EB%A1%9C-%EB%B3%80%EA%B2%BD"><span class="nav-number">7.</span> <span class="nav-text">코루틴과 비동기 클라이언트로 변경</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%EC%BD%94%EB%A3%A8%ED%8B%B4%EC%9C%BC%EB%A1%9C-%EB%B0%94%EA%BF%80-%EB%95%8C-%EC%B1%99%EA%B2%A8%EC%95%BC-%ED%95%98%EB%8A%94-%EB%B6%80%EB%B6%84"><span class="nav-number">7.1.</span> <span class="nav-text">코루틴으로 바꿀 때 챙겨야 하는 부분</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2025/05/22/async-thread-pool/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="@Async와 스레드풀 설정 정리 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          @Async와 스레드풀 설정 정리
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2025-05-22 20:10:00" itemprop="dateCreated datePublished" datetime="2025-05-22T20:10:00+09:00">2025-05-22</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Spring/" itemprop="url" rel="index"><span itemprop="name">Spring</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2025/05/22/async-thread-pool/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2025/05/22/async-thread-pool/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>알림을 보내는 Spring 이벤트 리스너가 <code>@Async</code>로 비동기 처리되고 있었는데, 스레드풀을 거치지 않고 호출될 때마다 스레드를 새로 생성하는 <code>SimpleAsyncTaskExecutor</code>에서 실행되고 있었습니다. 요청이 몰리면 그만큼 스레드가 늘어나기 때문에 OOM이 발생할 위험이 있는 구조였습니다.</p>
+<p>처음에는 알림 전용 스레드풀을 만들어서 <code>@Async</code>에 지정하는 방법을 검토했는데, 최종적으로는 <code>@Async</code> 리스너를 없애고 코루틴과 비동기 클라이언트로 전송하는 방식으로 변경했습니다. 이번 글에서는 <code>@Async</code>가 어떤 Executor에서 실행되는지와 스레드풀을 설정할 때 알아 두어야 할 부분을 먼저 정리하고, 마지막에 실제로 변경한 방식과 그때 같이 챙겨야 하는 부분을 정리해 보겠습니다.</p>
+<h2 id="Executor-선택-순서"><a href="#Executor-선택-순서" class="headerlink" title="Executor 선택 순서"></a>Executor 선택 순서</h2><p><code>@Async</code>는 다른 스레드에서 실행한다는 것까지만 정해 주고, 그 스레드를 누가 만드는지는 Spring이 찾은 Executor가 결정하게 됩니다. Spring이 Executor를 찾는 순서는 아래와 같습니다.</p>
+<ol>
+<li><code>@Async(&quot;이름&quot;)</code>으로 지정한 Executor</li>
+<li><code>AsyncConfigurer</code>가 반환하는 Executor</li>
+<li>컨텍스트에 하나만 있는 <code>TaskExecutor</code> 빈</li>
+<li>이름이 <code>taskExecutor</code>인 <code>Executor</code> 빈</li>
+<li>위의 경우가 모두 없으면 <code>SimpleAsyncTaskExecutor</code></li>
+</ol>
+<p>여기서 마지막의 <code>SimpleAsyncTaskExecutor</code>는 스레드풀이 아닙니다. 작업마다 스레드를 새로 생성하고 재사용하지 않으며, 동시 실행 수 제한도 기본적으로는 없습니다.</p>
+<p>Spring Boot는 2.1부터 Executor 빈이 하나도 없으면 <code>applicationTaskExecutor</code>라는 이름으로 <code>ThreadPoolTaskExecutor</code>를 자동으로 등록해 주기 때문에 보통은 이 스레드풀이 사용됩니다. 그런데 이 자동 설정은 컨텍스트에 <code>java.util.concurrent.Executor</code> 타입의 빈이 하나라도 있으면 적용되지 않습니다. 그래서 아래와 같은 경우에는 <code>@Async</code>가 <code>SimpleAsyncTaskExecutor</code>로 실행될 수 있습니다.</p>
+<p>자주 볼 수 있는 경우 중 하나는 의존성으로 추가한 라이브러리가 자동 설정으로 <code>Executor</code> 빈을 등록하는 경우입니다. 이 빈이 있으면 Spring Boot는 <code>applicationTaskExecutor</code>를 등록하지 않는데, 정작 이 빈은 Spring의 <code>TaskExecutor</code> 타입도 아니고 이름도 <code>taskExecutor</code>가 아니어서 3번과 4번 어디에도 해당하지 않습니다. 그러면 <code>@Async</code>가 사용할 수 있는 스레드풀이 하나도 없는 상태가 되어서 5번으로 넘어가게 됩니다. Spring Framework 5 기준으로 이때는 처음 <code>@Async</code> 메서드가 호출될 때 아래와 같은 INFO 로그가 남습니다.</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">No task executor bean found for async processing: no bean of type TaskExecutor and no bean named &#x27;taskExecutor&#x27; either</span><br></pre></td></tr></table></figure>
+
+<p>다른 하나는 <code>TaskExecutor</code> 빈을 직접 두 개 이상 등록한 경우입니다. <code>@Primary</code>도 없고 <code>taskExecutor</code>라는 이름의 빈도 없으면 3번과 4번에 모두 해당하지 않기 때문에, 이름을 지정하지 않은 <code>@Async</code>는 마찬가지로 <code>SimpleAsyncTaskExecutor</code>로 실행됩니다. 이때는 “More than one TaskExecutor bean found within the context…”로 시작하는 INFO 로그가 남습니다.</p>
+<p>두 경우 모두 애플리케이션 기동에는 문제가 없고 로그도 INFO 레벨이라서, 스레드풀에서 실행되고 있다고 생각했는데 실제로는 스레드풀 밖에서 실행되는 상태가 되기 쉽습니다. 이럴 때는 <code>@Async(&quot;이름&quot;)</code>으로 사용할 Executor를 지정하거나 <code>AsyncConfigurer</code>로 기본 Executor를 지정하면 됩니다.</p>
+<h2 id="Executor-확인-방법"><a href="#Executor-확인-방법" class="headerlink" title="Executor 확인 방법"></a>Executor 확인 방법</h2><p>스레드 이름으로 확인할 수 있습니다. 로그에 스레드 이름을 출력하거나 스레드 덤프를 떠 보면 됩니다.</p>
+<ul>
+<li><code>SimpleAsyncTaskExecutor-</code>로 시작하고 뒤에 붙는 번호가 계속 증가한다면 매번 스레드를 새로 생성하고 있는 것입니다.</li>
+<li><code>task-</code>로 시작하고 번호가 일정 범위 안에서 반복된다면 Spring Boot가 자동 설정으로 등록한 스레드풀입니다.</li>
+<li>직접 만든 Executor는 <code>setThreadNamePrefix</code>로 지정한 prefix가 보입니다. prefix를 지정하지 않으면 어떤 스레드풀인지 구분하기 어렵기 때문에 꼭 지정하는 게 좋습니다.</li>
+</ul>
+<p>앞에서 본 INFO 로그가 남아 있는지 찾아보는 것도 방법입니다.</p>
+<h2 id="스레드를-매번-생성할-때의-문제"><a href="#스레드를-매번-생성할-때의-문제" class="headerlink" title="스레드를 매번 생성할 때의 문제"></a>스레드를 매번 생성할 때의 문제</h2><p>스레드는 힙과 별도로 스택 메모리를 사용합니다. 요청이 몰려서 그만큼 스레드가 생성되면 <code>OutOfMemoryError: unable to create native thread</code>처럼 네이티브 스레드를 더 이상 생성할 수 없다는 에러가 발생하거나, 컨테이너의 메모리 제한을 넘어서 프로세스가 종료됩니다. 힙 메모리가 아니다 보니 힙 사용량만 모니터링해서는 확인할 수 없습니다. 그리고 평소 트래픽에서는 스레드가 금방 종료되기 때문에 문제가 없어 보이는데, 요청이 몰리거나 작업이 느려지는 순간에만 스레드 수가 크게 늘어나게 됩니다.</p>
+<h2 id="스레드가-늘어나는-순서"><a href="#스레드가-늘어나는-순서" class="headerlink" title="스레드가 늘어나는 순서"></a>스레드가 늘어나는 순서</h2><p><code>@Async</code>에 전용 스레드풀을 지정하려면 <code>ThreadPoolTaskExecutor</code>를 빈으로 등록하고 그 이름을 지정하면 됩니다. 이때 가장 헷갈리기 쉬운 부분이 스레드가 늘어나는 순서인데, <code>maxPoolSize</code>를 늘려도 큐가 먼저 가득 차야 스레드가 늘어납니다. <code>ThreadPoolTaskExecutor</code>(내부적으로는 JDK의 <code>ThreadPoolExecutor</code>를 사용합니다)는 아래와 같은 순서로 동작합니다.</p>
+<ol>
+<li>스레드 수가 <code>corePoolSize</code>보다 적으면 쉬고 있는 스레드가 있더라도 스레드를 새로 생성합니다.</li>
+<li>스레드 수가 <code>corePoolSize</code>에 도달하면 이후 작업은 큐에 넣습니다.</li>
+<li>큐가 가득 차면 그때 <code>maxPoolSize</code>까지 스레드를 늘립니다.</li>
+<li>스레드가 <code>maxPoolSize</code>까지 늘어난 상태에서도 작업이 들어오면 거절 정책이 실행됩니다.</li>
+</ol>
+<p>스레드가 <code>maxPoolSize</code>까지 먼저 늘어난 다음에 큐에 쌓인다고 생각하기 쉬운데 실제로는 반대입니다. <code>ThreadPoolTaskExecutor</code>를 아무 값도 설정하지 않고 생성하면 <code>corePoolSize</code>는 1이고 큐 용량은 사실상 무제한이기 때문에, <code>maxPoolSize</code>를 얼마로 설정하든 스레드 하나만 실행되고 작업은 큐에만 쌓이게 됩니다. Spring Boot가 자동 설정으로 등록하는 스레드풀도 기본값이 <code>corePoolSize</code> 8에 큐 용량 무제한이라서, <code>maxPoolSize</code>는 <code>Integer.MAX_VALUE</code>로 되어 있지만 스레드가 8개에서 더 늘어나지 않습니다. 이 값들은 <code>spring.task.execution.pool.core-size</code>, <code>max-size</code>, <code>queue-capacity</code> 속성으로 바꿀 수 있습니다.</p>
+<p>그리고 큐에 쌓인 작업도 메모리를 사용합니다. 큐 용량에 제한이 없으면 스레드 수는 제한되더라도 밀린 작업이 힙 메모리를 차지하게 되어서, 문제가 스레드에서 힙으로 옮겨 갈 뿐입니다. 따라서 큐 용량을 제한해야 <code>maxPoolSize</code>와 거절 정책이 의미가 있습니다. 아래는 알림 전용 스레드풀을 만들어서 지정하는 예시이고, 숫자는 모두 예시 값입니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Configuration</span></span><br><span class="line"><span class="meta">@EnableAsync</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">AsyncConfig</span> &#123;</span><br><span class="line">    <span class="meta">@Bean(<span class="string">&quot;notificationExecutor&quot;</span>)</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">notificationExecutor</span><span class="params">()</span></span>: ThreadPoolTaskExecutor =</span><br><span class="line">        ThreadPoolTaskExecutor().apply &#123;</span><br><span class="line">            setCorePoolSize(<span class="number">4</span>)</span><br><span class="line">            setMaxPoolSize(<span class="number">8</span>)</span><br><span class="line">            setQueueCapacity(<span class="number">200</span>)</span><br><span class="line">            setThreadNamePrefix(<span class="string">&quot;notification-&quot;</span>)</span><br><span class="line">            setRejectedExecutionHandler(ThreadPoolExecutor.CallerRunsPolicy())</span><br><span class="line">            setWaitForTasksToCompleteOnShutdown(<span class="literal">true</span>)</span><br><span class="line">            setAwaitTerminationSeconds(<span class="number">20</span>)</span><br><span class="line">        &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@Component</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">NotificationEventListener</span>(<span class="keyword">private</span> <span class="keyword">val</span> sender: NotificationSender) &#123;</span><br><span class="line">    <span class="meta">@Async(<span class="string">&quot;notificationExecutor&quot;</span>)</span></span><br><span class="line">    <span class="meta">@EventListener</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">handle</span><span class="params">(event: <span class="type">NotificationEvent</span>)</span></span> &#123;</span><br><span class="line">        sender.send(event)</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>큐에 쌓는 것보다 스레드를 먼저 늘리고 싶다면 큐 용량을 0으로 설정하면 됩니다. 이렇게 하면 큐 없이 작업을 스레드에 바로 넘겨주는 방식이 되어서 <code>maxPoolSize</code>까지 스레드가 먼저 늘어나게 됩니다. <code>corePoolSize</code>와 <code>maxPoolSize</code>를 같은 값으로 설정하면 스레드 수가 고정되기 때문에 동작을 예측하기가 가장 쉽습니다.</p>
+<h2 id="거절-정책"><a href="#거절-정책" class="headerlink" title="거절 정책"></a>거절 정책</h2><p>스레드도 <code>maxPoolSize</code>까지 늘어났고 큐도 가득 찬 상태라면 거절 정책이 실행됩니다. 기본값은 <code>AbortPolicy</code>인데, 작업을 받지 않고 예외를 던집니다. 주의할 점은 이 예외가 작업을 요청한 쪽 스레드에서 발생한다는 것입니다. <code>@Async</code> 리스너라면 이벤트를 발행한 코드, 즉 요청 스레드에서 <code>TaskRejectedException</code>이 발생하고, 이 예외를 잡지 않으면 알림 때문에 원래 요청까지 실패하게 됩니다.</p>
+<p><code>CallerRunsPolicy</code>는 작업을 요청한 스레드가 해당 작업을 직접 실행하는 정책입니다. 작업이 유실되지 않는 대신 요청 스레드가 알림 전송까지 처리하느라 느려지고, 그만큼 작업이 들어오는 속도도 자연스럽게 줄어들게 됩니다.</p>
+<p><code>DiscardPolicy</code>와 <code>DiscardOldestPolicy</code>는 예외 없이 작업을 버립니다. <code>DiscardPolicy</code>는 새로 들어온 작업을, <code>DiscardOldestPolicy</code>는 큐에서 가장 오래 기다린 작업을 버리는 차이가 있습니다. 유실되면 안 되는 작업이라면 작업이 버려졌다는 것을 알 수 있는 방법을 따로 마련해야 합니다.</p>
+<h2 id="종료-시-남은-작업"><a href="#종료-시-남은-작업" class="headerlink" title="종료 시 남은 작업"></a>종료 시 남은 작업</h2><p>Executor의 큐는 프로세스 메모리에 있기 때문에 프로세스가 종료되면 같이 사라집니다. <code>ThreadPoolTaskExecutor</code>는 기본 설정에서는 종료할 때 남아 있는 작업을 기다려 주지 않습니다. 빈이 종료될 때 <code>shutdownNow()</code>가 호출되어서 실행 중인 작업에는 인터럽트가 걸리고, 큐에 남아 있던 작업은 취소됩니다.</p>
+<p>위 설정 코드처럼 <code>setWaitForTasksToCompleteOnShutdown(true)</code>와 <code>setAwaitTerminationSeconds</code>를 같이 설정하면 지정한 시간까지는 남은 작업이 끝나기를 기다리게 됩니다. 공식 문서를 보면 <code>setWaitForTasksToCompleteOnShutdown(true)</code>만 설정하고 대기 시간을 주지 않으면 기다리지 않고 나머지 종료 과정을 그대로 진행한다고 합니다. 다만 이 시간은 컨테이너가 종료를 기다려 주는 시간보다 짧아야 의미가 있고, 프로세스가 강제로 종료되는 경우까지 막아 주지는 못합니다.</p>
+<h2 id="코루틴과-비동기-클라이언트로-변경"><a href="#코루틴과-비동기-클라이언트로-변경" class="headerlink" title="코루틴과 비동기 클라이언트로 변경"></a>코루틴과 비동기 클라이언트로 변경</h2><p>최종적으로는 이벤트를 발행하던 <code>publishEvent</code> 호출과 <code>@Async</code>가 붙은 <code>@EventListener</code> 리스너를 없애고, 알림 전송을 코루틴으로 시작하도록 변경했습니다. 호출하는 쪽에서는 <code>CoroutineScope(Dispatchers.IO).launch { ... }</code>로 코루틴을 시작만 하고 결과를 기다리지 않습니다. 큐(SQS)로 보내는 부분은 AWS SDK v2의 비동기 클라이언트인 <code>SqsAsyncClient</code>를 사용해서 <code>await()</code>로 결과를 기다리고, 앱 푸시는 WebClient를 사용해서 <code>awaitSingle()</code>로 결과를 기다리도록 했습니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Service</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">NotificationService</span>(</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> sqsClient: SqsAsyncClient,</span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">val</span> properties: NotificationProperties,</span><br><span class="line">) &#123;</span><br><span class="line">    <span class="comment">// 기존에는 이 자리에서 publishEvent로 이벤트를 발행하고 @Async 리스너가 받아서 처리했음</span></span><br><span class="line">    <span class="function"><span class="keyword">fun</span> <span class="title">notify</span><span class="params">(message: <span class="type">NotificationMessage</span>)</span></span> &#123;</span><br><span class="line">        CoroutineScope(Dispatchers.IO).launch &#123;</span><br><span class="line">            sendToQueue(message)</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">private</span> <span class="keyword">suspend</span> <span class="function"><span class="keyword">fun</span> <span class="title">sendToQueue</span><span class="params">(message: <span class="type">NotificationMessage</span>)</span></span> &#123;</span><br><span class="line">        <span class="keyword">try</span> &#123;</span><br><span class="line">            retry(times = <span class="number">3</span>, delayMillis = <span class="number">500</span>) &#123;</span><br><span class="line">                sqsClient.sendMessage &#123;</span><br><span class="line">                    it.queueUrl(properties.queueUrl).messageBody(message.toJson())</span><br><span class="line">                &#125;.await() <span class="comment">// CompletableFuture가 완료될 때까지 코루틴만 일시 중단</span></span><br><span class="line">            &#125;</span><br><span class="line">        &#125; <span class="keyword">catch</span> (e: Exception) &#123;</span><br><span class="line">            log.error(<span class="string">&quot;알림 큐 전송 실패&quot;</span>, e)</span><br><span class="line">            <span class="comment">// 에러 알림 전송</span></span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>await()</code>는 <code>CompletableFuture</code>가 완료될 때까지 코루틴을 일시 중단하는 함수라서, 응답을 기다리는 동안 스레드를 점유하지 않습니다. 반면 Blocking 클라이언트를 <code>Dispatchers.IO</code>에서 호출하는 방식은 Non-Blocking이 되지 않습니다. 응답이 올 때까지 스레드 하나를 점유하는 것은 같고, 점유되는 스레드가 호출한 쪽의 스레드에서 <code>Dispatchers.IO</code>의 스레드로 바뀔 뿐입니다. <code>Dispatchers.IO</code>도 동시에 사용하는 스레드 수에 제한(기본값은 64개와 CPU 코어 수 중 큰 값)이 있는 스레드풀이라서, Blocking 호출이 몰리면 이 스레드풀이 가득 차게 됩니다. 그래서 SDK에서 비동기 클라이언트를 제공한다면 그쪽을 사용하는 게 좋습니다.</p>
+<p>그리고 뒤에서 실제로 알림을 발송하는 시스템에 요청이 한꺼번에 몰리지 않도록 Guava의 <code>RateLimiter</code>로 전송 속도를 제한했습니다.</p>
+<p><code>launch</code>로 시작한 코루틴에서 발생한 예외는 호출한 쪽으로 전달되지 않습니다. 따로 처리하지 않으면 스레드의 uncaught exception handler로 넘어가서 스택 트레이스만 출력되고 끝나는데, 반환값이 없는 <code>@Async</code> 메서드의 예외가 <code>AsyncUncaughtExceptionHandler</code>로 넘어가서 로그만 남는 것과 비슷합니다. 그래서 큐 전송은 suspend 함수로 만든 재시도 헬퍼로 감싸서, 실패하면 delay를 준 뒤 다시 시도하고 정해진 횟수를 모두 실패하면 에러 알림을 보내고 로그를 남기도록 했습니다.</p>
+<h3 id="코루틴으로-바꿀-때-챙겨야-하는-부분"><a href="#코루틴으로-바꿀-때-챙겨야-하는-부분" class="headerlink" title="코루틴으로 바꿀 때 챙겨야 하는 부분"></a>코루틴으로 바꿀 때 챙겨야 하는 부분</h3><p>원래 문제였던 스레드가 계속 생성되는 문제만 놓고 보면, 앞에서 정리한 것처럼 <code>@Async</code>에 스레드풀을 지정하는 것만으로도 해결됩니다. 코루틴으로 바꾸면 전송까지 Non-Blocking으로 처리할 수 있지만, 스레드풀에서는 설정으로 해결되던 부분들을 직접 챙겨야 합니다.</p>
+<p>첫 번째는 scope입니다. 위 코드처럼 호출할 때마다 <code>CoroutineScope</code>를 새로 만들면, 그렇게 시작한 코루틴은 structured concurrency 밖에서 실행됩니다. scope를 들고 있는 곳이 없어서 애플리케이션이 종료될 때 실행 중인 코루틴을 한꺼번에 취소하거나 끝나기를 기다릴 방법이 없습니다. 스레드풀이라면 <code>setWaitForTasksToCompleteOnShutdown</code>으로 남은 작업을 기다리게 할 수 있는 부분입니다. 그래서 <code>CoroutineScope(SupervisorJob() + Dispatchers.IO)</code>처럼 scope를 하나 만들어서 빈으로 등록해 두고 공유하는 방식을 많이 사용합니다. 이렇게 하면 종료할 때 이 scope를 기준으로 남은 코루틴을 기다리거나 취소할 수 있습니다. 공유하는 scope에 <code>SupervisorJob</code>을 쓰는 이유는, 일반 <code>Job</code>을 쓰면 코루틴 하나가 실패했을 때 scope 전체가 취소되어서 그 뒤에 <code>launch</code>한 코루틴이 실행되지 않기 때문입니다.</p>
+<p>두 번째는 동시 실행 수입니다. 스레드풀은 스레드 수와 큐 용량이 한도 역할을 하는데, <code>launch</code>는 호출하는 만큼 코루틴이 만들어집니다. 코루틴 자체는 가볍지만 전송이 느려지면 끝나지 않은 코루틴과 메시지가 메모리에 쌓이는 것은 마찬가지라서, 동시에 실행되는 수를 제한하려면 <code>Semaphore</code> 같은 것으로 직접 걸어 줘야 합니다.</p>
+<p>마지막으로 스레드풀이든 코루틴이든 작업이 프로세스 메모리에만 있다는 것은 같습니다. 전송하기 전에 프로세스가 종료되면 그 알림은 유실됩니다. 유실되면 안 되는 작업이라면 보낼 내용을 먼저 DB에 저장해 두고 따로 전송하는 방식(outbox)을 검토해야 합니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/Spring/" rel="tag"># Spring</a>
+              <a href="/tags/Async/" rel="tag"># @Async</a>
+              <a href="/tags/ThreadPoolTaskExecutor/" rel="tag"># ThreadPoolTaskExecutor</a>
+              <a href="/tags/Coroutine/" rel="tag"># Coroutine</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2024/10/18/parallel-grpc-degradation/" rel="prev" title="gRPC 병렬 호출에서 부분 실패 처리하기">
+                  <i class="fa fa-angle-left"></i> gRPC 병렬 호출에서 부분 실패 처리하기
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2025/10/14/local-cache-pubsub/" rel="next" title="로컬 캐시와 Redis Pub&#x2F;Sub으로 카테고리 트리 캐싱하기">
+                  로컬 캐시와 Redis Pub/Sub으로 카테고리 트리 캐싱하기 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>

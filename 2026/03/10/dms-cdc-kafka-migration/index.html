@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha256-4Lad8m4ZWW1Lgb9+sMVLYEfnIh7BjV1NQMEe79Pviks=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"doohong.github.io","root":"/","images":"/images","scheme":"Muse","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":false,"style":null},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"Searching...","empty":"We didn't find any results for the search: ${query}","hits_time":"${hits} results found in ${time} ms","hits":"${hits} results found"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="기존 기능을 새 시스템으로 다시 만들면서, 운영 중인 데이터를 서비스 중단 없이 새 스키마로 이관하는 작업을 했습니다. 기존 스키마와 새 도메인 모델이 달라서 테이블을 그대로 복제할 수는 없었고, AWS DMS가 기존 테이블들의 변경 사항을 Kafka로 보내면 worker가 새 스키마에 맞게 변환해서 적재하는 구조로 진행했습니다. 글에서는 게시글 테이블과">
+<meta property="og:type" content="article">
+<meta property="og:title" content="AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기">
+<meta property="og:url" content="https://doohong.github.io/2026/03/10/dms-cdc-kafka-migration/index.html">
+<meta property="og:site_name" content="doohong&#39;s blog">
+<meta property="og:description" content="기존 기능을 새 시스템으로 다시 만들면서, 운영 중인 데이터를 서비스 중단 없이 새 스키마로 이관하는 작업을 했습니다. 기존 스키마와 새 도메인 모델이 달라서 테이블을 그대로 복제할 수는 없었고, AWS DMS가 기존 테이블들의 변경 사항을 Kafka로 보내면 worker가 새 스키마에 맞게 변환해서 적재하는 구조로 진행했습니다. 글에서는 게시글 테이블과">
+<meta property="og:locale" content="ko_KR">
+<meta property="article:published_time" content="2026-03-10T09:30:00.000Z">
+<meta property="article:modified_time" content="2026-03-10T09:30:00.000Z">
+<meta property="article:author" content="박주홍">
+<meta property="article:tag" content="AWS DMS">
+<meta property="article:tag" content="CDC">
+<meta property="article:tag" content="Kafka">
+<meta property="article:tag" content="데이터 이관">
+<meta name="twitter:card" content="summary">
+
+
+<link rel="canonical" href="https://doohong.github.io/2026/03/10/dms-cdc-kafka-migration/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"ko","comments":true,"permalink":"https://doohong.github.io/2026/03/10/dms-cdc-kafka-migration/","path":"2026/03/10/dms-cdc-kafka-migration/","title":"AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기 | doohong's blog</title>
+  
+
+
+
+
+
+
+
+
+  
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+
+
+
+
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-search popup-trigger" aria-label="검색" role="button">
+      <i class="fa fa-search fa-fw fa-lg"></i>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">doohong's blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">Study & Development</p>
+  </div>
+
+  <div class="site-nav-toggle" aria-label="Toggle navigation bar" role="button">
+      <i class="fa fa-ellipsis fa-fw fa-lg"></i>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>홈</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>About</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>태그</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>카테고리</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>아카이브</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>검색
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  
+  <template id="search-popup-template"><div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="Searching..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div></template>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          목차
+        </li>
+        <li class="sidebar-nav-overview">
+          흝어보기
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#1-Kafka%EB%A1%9C-%EB%B3%B4%EB%82%BC-%EB%8D%B0%EC%9D%B4%ED%84%B0-%EC%A0%95%ED%95%98%EA%B8%B0"><span class="nav-number">1.</span> <span class="nav-text">1. Kafka로 보낼 데이터 정하기</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#2-Full-Load"><span class="nav-number">2.</span> <span class="nav-text">2. Full Load</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#3-CDC"><span class="nav-number">3.</span> <span class="nav-text">3. CDC</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#4-worker"><span class="nav-number">4.</span> <span class="nav-text">4. worker</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#5-%EA%B2%80%EC%A6%9D%EA%B3%BC-%EC%9E%AC%EC%A0%81%EC%9E%AC"><span class="nav-number">5.</span> <span class="nav-text">5. 검증과 재적재</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%EA%B2%80%EC%A6%9D"><span class="nav-number">5.1.</span> <span class="nav-text">검증</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%EC%9E%AC%EC%A0%81%EC%9E%AC"><span class="nav-number">5.2.</span> <span class="nav-text">재적재</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%EC%A0%84%ED%99%98-%EC%88%9C%EC%84%9C"><span class="nav-number">5.3.</span> <span class="nav-text">전환 순서</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="박주홍"
+      src="/images/profile.jpg">
+  <p class="site-author-name" itemprop="name">박주홍</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">69</span>
+          <span class="site-state-item-name">포스트</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">15</span>
+        <span class="site-state-item-name">카테고리</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">160</span>
+        <span class="site-state-item-name">태그</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/doohong" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;doohong" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:wnghd94@gmail.com" title="E-Mail → mailto:wnghd94@gmail.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.facebook.com/profile.php?id=100002347333017" title="FB Page → https:&#x2F;&#x2F;www.facebook.com&#x2F;profile.php?id&#x3D;100002347333017" rel="noopener me" target="_blank"><i class="fab fa-facebook fa-fw"></i>FB Page</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://instagram.com/p.doohong" title="Instagram → https:&#x2F;&#x2F;instagram.com&#x2F;p.doohong" rel="noopener me" target="_blank"><i class="fab fa-instagram fa-fw"></i>Instagram</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="ko">
+    <link itemprop="mainEntityOfPage" href="https://doohong.github.io/2026/03/10/dms-cdc-kafka-migration/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/profile.jpg">
+      <meta itemprop="name" content="박주홍">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기 | doohong's blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          AWS DMS와 Kafka로 운영 중인 데이터를 새 스키마로 이관하기
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">작성일</span>
+
+      <time title="Post created: 2026-03-10 18:30:00" itemprop="dateCreated datePublished" datetime="2026-03-10T18:30:00+09:00">2026-03-10</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">In</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/Database/" itemprop="url" rel="index"><span itemprop="name">Database</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+      <span class="post-meta-item-icon">
+        <i class="far fa-comment"></i>
+      </span>
+      <span class="post-meta-item-text">Disqus: </span>
+    
+    <a title="disqus" href="/2026/03/10/dms-cdc-kafka-migration/#disqus_thread" itemprop="discussionUrl">
+      <span class="post-comments-count disqus-comment-count" data-disqus-identifier="2026/03/10/dms-cdc-kafka-migration/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>기존 기능을 새 시스템으로 다시 만들면서, 운영 중인 데이터를 서비스 중단 없이 새 스키마로 이관하는 작업을 했습니다. 기존 스키마와 새 도메인 모델이 달라서 테이블을 그대로 복제할 수는 없었고, AWS DMS가 기존 테이블들의 변경 사항을 Kafka로 보내면 worker가 새 스키마에 맞게 변환해서 적재하는 구조로 진행했습니다. 글에서는 게시글 테이블과 첨부 테이블을 예로 들어 설명하겠습니다.</p>
+<p>이번 글에서는 작업을 진행한 순서대로 정리해 보겠습니다. 단계마다 미리 정해 두어야 하는 것들이 있어서 그 부분을 위주로 적었습니다.</p>
+<h2 id="1-Kafka로-보낼-데이터-정하기"><a href="#1-Kafka로-보낼-데이터-정하기" class="headerlink" title="1. Kafka로 보낼 데이터 정하기"></a>1. Kafka로 보낼 데이터 정하기</h2><p>파이프라인을 만들기 전에 Kafka로 보낼 데이터와 보내지 않을 데이터부터 정했습니다.</p>
+<ul>
+<li>게시글 본문처럼 개인정보가 들어 있을 수 있는 컬럼은 Kafka로 보내지 않았습니다. 본문 외에 개인정보가 담긴 다른 컬럼도 같은 방식으로 제외했습니다.</li>
+<li>첨부 파일 자체는 복사하지 않았습니다. Kafka로 전달되는 것은 첨부 테이블의 row, 즉 파일 위치 같은 메타데이터뿐이고 파일은 원래 저장소에 있는 것을 그대로 참조합니다.</li>
+<li>기존 시스템에서 노출 상태인 게시글만 이관 대상으로 잡았습니다.</li>
+</ul>
+<p>이 부분을 가장 먼저 정해야 하는 이유는 나중에 되돌리기가 어렵기 때문입니다. 토픽에 한번 들어간 메시지는 수정할 수 없고 보존 기간 동안 계속 남아 있습니다. 그리고 해당 토픽을 읽을 수 있는 모든 컨슈머가 그 메시지를 볼 수 있습니다. 일단 보내 놓고 나중에 특정 컬럼만 삭제하는 방법은 없습니다.</p>
+<p>DMS에서는 아래와 같이 테이블 매핑의 변환 규칙(<code>remove-column</code>)으로 컬럼을 제외하고, 선택 규칙의 필터로 옮길 row를 고를 수 있습니다.</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;rules&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;rule-type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;selection&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;1&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;include-post&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;object-locator&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;schema-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;old_db&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;table-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;post&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-action&quot;</span><span class="punctuation">:</span> <span class="string">&quot;include&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;filters&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">        <span class="punctuation">&#123;</span></span><br><span class="line">          <span class="attr">&quot;filter-type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;source&quot;</span><span class="punctuation">,</span></span><br><span class="line">          <span class="attr">&quot;column-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;status&quot;</span><span class="punctuation">,</span></span><br><span class="line">          <span class="attr">&quot;filter-conditions&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span> <span class="attr">&quot;filter-operator&quot;</span><span class="punctuation">:</span> <span class="string">&quot;eq&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;value&quot;</span><span class="punctuation">:</span> <span class="string">&quot;PUBLISHED&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">]</span></span><br><span class="line">        <span class="punctuation">&#125;</span></span><br><span class="line">      <span class="punctuation">]</span></span><br><span class="line">    <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;rule-type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;transformation&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;remove-content&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-target&quot;</span><span class="punctuation">:</span> <span class="string">&quot;column&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;object-locator&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;schema-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;old_db&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;table-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;post&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;column-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;content&quot;</span></span><br><span class="line">      <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;rule-action&quot;</span><span class="punctuation">:</span> <span class="string">&quot;remove-column&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>본문은 Kafka로 보내지 않는 대신 worker가 직접 가져오도록 했습니다. worker는 <code>load</code>, <code>insert</code>, <code>update</code> 메시지를 처리할 때마다 기존 시스템의 본문 조회 API를 호출하고, 받아 온 본문을 새 테이블에 같이 저장합니다. 그래서 이관이 끝나면 본문도 새 DB에 들어와 있게 되고, 기존 API는 Full Load와 CDC가 돌아가는 동안에만 떠 있으면 됐습니다. Kafka로 보내지 않은 데이터는 이렇게 어디서 가져와서 최종적으로 어디에 둘지까지 정해 두어야, 기존 쪽을 언제까지 유지해야 하는지도 정해집니다.</p>
+<p>참고로 본문 컬럼은 <code>TEXT</code> 타입이었고 어차피 제외했기 때문에 LOB 제한과는 상관이 없었습니다. 긴 텍스트 컬럼을 Kafka로 보내야 한다면 LOB 설정을 먼저 확인해야 합니다. 공식 문서의 타입 매핑을 보면 MySQL의 <code>MEDIUMTEXT</code>, <code>LONGTEXT</code>는 LOB로 처리되고, Kafka 타깃은 제한(Limited) LOB 모드만 쓸 수 있어서 <code>LobMaxSize</code>를 넘는 값은 잘린 상태로 전달된다고 합니다. 메시지 크기 제한(<code>MessageMaxBytes</code>, 기본값 1,000,000바이트)과 브로커·토픽의 최대 메시지 크기도 같이 맞춰야 합니다.</p>
+<h2 id="2-Full-Load"><a href="#2-Full-Load" class="headerlink" title="2. Full Load"></a>2. Full Load</h2><p>DMS 태스크는 Full Load 이후 CDC까지 하나의 태스크로 이어서 진행할 수도 있고(<code>full-load-and-cdc</code>), Full Load와 CDC를 각각의 태스크로 나눌 수도 있습니다. 운영에서는 두 태스크를 따로 만들고, Full Load가 끝난 지점부터 CDC 태스크를 시작했습니다. 이렇게 나눠 두면 뒤에서 설명할 재적재처럼 Full Load만 다시 돌린 다음 CDC를 이어서 시작하는 식으로 다룰 수 있습니다.</p>
+<p>하나의 태스크로 진행하면 DMS가 테이블마다 로드를 시작하는 시점부터 변경 사항을 모아 두었다가, 해당 테이블의 로드가 끝나면 모아 둔 변경 사항(cached changes)을 이어서 보내 준다고 합니다. 태스크를 나누면 이 부분을 DMS가 대신 처리해 주지 않기 때문에 CDC 태스크를 어느 지점부터 시작할지 직접 정해야 합니다.</p>
+<p>소스 쪽에서는 변경 로그를 확인해야 합니다. MySQL이라면 <code>binlog_format</code>이 <code>ROW</code>, <code>binlog_row_image</code>가 <code>FULL</code>이어야 하고, binlog 보존 기간은 CDC를 시작할 지점의 로그가 남아 있을 만큼, 그리고 태스크가 중단되었다가 다시 따라잡는 데 걸리는 시간까지 커버할 수 있어야 합니다. RDS라면 binlog가 금방 지워지기 때문에 <code>mysql.rds_set_configuration</code>으로 <code>binlog retention hours</code>를 늘려 두어야 합니다. 만약 읽어야 할 로그가 이미 삭제되었다면 처음부터 다시 로드하는 방법밖에 없습니다.</p>
+<p>타깃이 Kafka인 경우 row 하나의 변경이 JSON 메시지 하나로 전달됩니다. 일부 필드만 적어 보면 아래와 같습니다.</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;data&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="number">1024</span><span class="punctuation">,</span> <span class="attr">&quot;member_id&quot;</span><span class="punctuation">:</span> <span class="number">77</span><span class="punctuation">,</span> <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="string">&quot;PUBLISHED&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;metadata&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;timestamp&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2025-09-01T03:12:45.000000Z&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;record-type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;data&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;operation&quot;</span><span class="punctuation">:</span> <span class="string">&quot;update&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;schema-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;old_db&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;table-name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;post&quot;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p><code>operation</code> 값은 Full Load에서는 <code>load</code>이고, CDC에서는 <code>insert</code>, <code>update</code>, <code>delete</code>입니다. 테이블 생성 같은 제어용 메시지는 <code>record-type</code>이 <code>control</code>로 오고 <code>data</code> 대신 <code>control</code> 필드가 들어 있습니다. worker는 <code>record-type</code>을 따로 보지 않고 <code>operation</code>이 <code>load</code>, <code>insert</code>, <code>update</code>이면서 <code>data</code>가 있는 메시지만 처리하기 때문에, 제어용 메시지는 자연스럽게 건너뛰게 됩니다.</p>
+<h2 id="3-CDC"><a href="#3-CDC" class="headerlink" title="3. CDC"></a>3. CDC</h2><p>CDC 구간에서는 같은 row에 대한 변경이 여러 번 전달됩니다. 그런데 CDC를 처음 돌렸을 때 같은 게시글의 insert와 update가 동시에 처리되면서 순서가 꼬인 row가 몇 건 생겼습니다. 원인까지는 확인하지 못했고, 해당 row들은 SQL로 직접 고쳤습니다.</p>
+<p>같은 row의 변경 순서가 바뀌는 경우는 크게 두 가지입니다. 첫 번째는 같은 row의 메시지가 서로 다른 파티션으로 들어가는 경우입니다. Kafka는 파티션 하나 안에서만 순서를 보장하기 때문에 이렇게 되면 UPDATE가 INSERT보다 먼저 처리될 수 있습니다. 두 번째는 컨슈머가 한 파티션에서 읽은 메시지를 여러 스레드로 나눠서 처리하는 경우인데, 이때는 메시지 키를 맞춰 두더라도 처리 순서가 바뀌게 됩니다.</p>
+<p>파티션은 메시지 키로 정해집니다. 공식 문서에 따르면 DMS Kafka 타깃은 따로 지정하지 않으면 Full Load에서는 PK를 키로 쓰지만, CDC에서는 <code>스키마.테이블</code> 이름을 쓰고 <code>ParallelApply*</code> 태스크 설정을 사용할 때만 PK를 쓴다고 합니다. 객체 매핑 규칙의 <code>partition-key-type</code>으로 직접 지정하는 방법도 있습니다.</p>
+<p>테이블 이름이 키가 되면 한 테이블의 변경이 모두 같은 파티션으로 들어가기 때문에 테이블 안의 순서는 모두 보장되지만, 파티션을 늘려도 처리량이 늘어나지 않습니다. PK가 키가 되면 같은 row의 변경끼리만 순서가 보장됩니다. 그리고 Full Load와 CDC의 키 기준이 다르면 같은 row의 <code>load</code> 메시지와 이후 변경 메시지가 서로 다른 파티션으로 들어갈 수 있기 때문에, 두 구간의 키 기준을 맞춰 두는 게 좋습니다.</p>
+<p>테이블 간의 순서는 키를 어떻게 정하든 보장되지 않습니다. Full Load도 기본적으로 여러 테이블을 병렬로 읽기 때문에(<code>MaxFullLoadSubTasks</code> 기본값 8) 첨부 row가 해당 게시글 row보다 먼저 도착할 수 있습니다. 첨부는 부모 게시글이 있는지 확인하지 않고 그대로 넣었고 외래 키도 걸지 않아서, 순서가 바뀌어도 적재는 됩니다. 이렇게 그대로 넣는 방식이라면 원본 첨부 ID 같은 값에 유니크 키를 걸어 두는 게 좋습니다. 유니크 키가 없으면 같은 메시지가 다시 전달됐을 때 중복 row가 생길 수 있습니다.</p>
+<p>처리에 실패한 메시지는 재시도하지 않았습니다. worker는 에러가 나면 로그만 남기고 다음 메시지로 넘어가고, 빠지거나 잘못 들어간 데이터는 실제 앱 화면에서 확인해서 SQL로 고쳤습니다. 실패한 메시지를 별도 토픽에 모아 두면 무엇이 빠졌는지 더 쉽게 확인할 수 있습니다.</p>
+<p>재시도까지 둔다면 순서를 같이 생각해야 합니다. 실패한 메시지를 재시도 토픽으로 보내고 다음 메시지를 계속 처리하면, 해당 row의 나중 변경이 먼저 적재되고 재시도된 이전 변경이 그 위를 덮어쓰게 됩니다. 이런 경우에는 실패한 위치에서 재시도하면서 다음 메시지로 넘어가지 않도록 하거나, 원본의 수정 시각 같은 기준값을 row에 같이 저장해서 더 오래된 변경은 무시하는 방법이 있습니다.</p>
+<h2 id="4-worker"><a href="#4-worker" class="headerlink" title="4. worker"></a>4. worker</h2><p>worker는 토픽에서 메시지를 읽어서 기존 row를 새 도메인 모델로 변환한 뒤 적재합니다. 아래는 게시글 쪽을 단순하게 옮긴 코드입니다.</p>
+<figure class="highlight kotlin"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">private</span> <span class="keyword">val</span> objectMapper = jacksonObjectMapper()</span><br><span class="line">    .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, <span class="literal">false</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">data</span> <span class="keyword">class</span> <span class="title class_">DmsMetadata</span>(<span class="keyword">val</span> operation: String? = <span class="literal">null</span>)</span><br><span class="line"><span class="keyword">data</span> <span class="keyword">class</span> <span class="title class_">DmsMessage</span>(<span class="keyword">val</span> <span class="keyword">data</span>: Map&lt;String, Any?&gt;? = <span class="literal">null</span>, <span class="keyword">val</span> metadata: DmsMetadata)</span><br><span class="line"></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">onMessage</span><span class="params">(value: <span class="type">String</span>)</span></span> &#123;</span><br><span class="line">    <span class="keyword">try</span> &#123;</span><br><span class="line">        handle(objectMapper.readValue&lt;DmsMessage&gt;(value))</span><br><span class="line">    &#125; <span class="keyword">catch</span> (e: Exception) &#123;</span><br><span class="line">        log.error(<span class="string">&quot;이관 메시지 처리 실패&quot;</span>, e)   <span class="comment">// 재시도 없이 다음 메시지로 넘어간다</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="function"><span class="keyword">fun</span> <span class="title">handle</span><span class="params">(message: <span class="type">DmsMessage</span>)</span></span> &#123;</span><br><span class="line">    <span class="keyword">val</span> row = message.<span class="keyword">data</span> ?: <span class="keyword">return</span></span><br><span class="line">    <span class="keyword">if</span> (row[<span class="string">&quot;status&quot;</span>] != <span class="string">&quot;PUBLISHED&quot;</span>) <span class="keyword">return</span></span><br><span class="line">    <span class="keyword">val</span> legacyId = (row[<span class="string">&quot;id&quot;</span>] <span class="keyword">as</span> Number).toLong()</span><br><span class="line"></span><br><span class="line">    <span class="keyword">when</span> (message.metadata.operation) &#123;</span><br><span class="line">        <span class="string">&quot;load&quot;</span>, <span class="string">&quot;insert&quot;</span> -&gt; &#123;</span><br><span class="line">            <span class="keyword">if</span> (postRepository.existsById(legacyId)) <span class="keyword">return</span></span><br><span class="line">            postRepository.insert(converter.toPost(row))           <span class="comment">// 기존 ID를 그대로 PK로</span></span><br><span class="line">        &#125;</span><br><span class="line">        <span class="string">&quot;update&quot;</span> -&gt; &#123;</span><br><span class="line">            <span class="keyword">val</span> post = postRepository.findByIdOrNull(legacyId)</span><br><span class="line">            <span class="keyword">if</span> (post == <span class="literal">null</span>) postRepository.insert(converter.toPost(row))</span><br><span class="line">            <span class="keyword">else</span> post.updateLegacyColumns(converter.toPost(row))   <span class="comment">// 기존 시스템이 관리하는 컬럼만</span></span><br><span class="line">        &#125;</span><br><span class="line">        <span class="comment">// delete는 처리하지 않는다 (control 메시지는 data가 없어서 위에서 이미 빠진다)</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>load</code>와 <code>insert</code>는 같은 게시글이 이미 있으면 건너뛰고, 없으면 기존 ID를 그대로 넣어서 새로 만듭니다. <code>update</code>는 게시글이 있으면 수정하고 없으면 새로 만듭니다. 컨슈머는 재시작이나 리밸런싱이 발생하면 같은 메시지를 다시 읽기도 하는데, 이렇게 해 두면 같은 <code>load</code>를 두 번 받아도 row가 두 번 생기지 않고 <code>update</code>가 먼저 오더라도 row는 만들어집니다.</p>
+<p>앞에서 말한 것처럼 노출 상태인 게시글만 옮기기 때문에, DMS 필터와 별개로 worker에서도 상태를 한 번 더 확인합니다. <code>delete</code> 메시지는 처리하지 않았습니다.</p>
+<p>기존 ID는 새 테이블에서도 그대로 PK로 사용했습니다. 그러려면 새 시스템에서 발급하는 ID와 겹치지 않아야 하기 때문에, 새 테이블의 <code>AUTO_INCREMENT</code> 시작 값을 기존 ID와 겹치지 않는 큰 번호로 지정해 두었습니다. 번호 대역이 나뉘어 있으면 이관된 데이터와 새로 생성된 데이터가 충돌하지 않고, 번호만 보고도 어느 쪽에서 생성된 것인지 알 수 있습니다. 참고로 이관하는 동안 기존 시스템도 계속 ID를 발급하기 때문에, 시작 번호는 기존 ID가 도달하지 못할 만큼 여유를 두고 잡아야 합니다.</p>
+<p>이관된 게시글은 새 시스템에서도 다룰 수 있기 때문에, worker가 받은 값으로 row 전체를 덮어쓰면 새 시스템에서 바꾼 내용이 사라지게 됩니다. 그래서 컬럼을 나눴습니다. worker는 상태, 본문, 생성·수정 시각처럼 기존 시스템이 관리하는 컬럼만 덮어쓰고, 새 시스템에서만 관리하는 컬럼은 건드리지 않습니다.</p>
+<p>변환할 때는 다른 서비스도 호출합니다. 앞에서 말한 본문 API를 호출하고, 연관된 상태 하나는 다른 서비스에서 조회해서 채웁니다. 그래서 변환 결과가 메시지만으로 정해지지 않고, 같은 메시지를 나중에 다시 처리하면 결과가 달라질 수 있습니다.</p>
+<p>그리고 DMS 메시지에는 설정에 따라 before-image 같은 필드가 더 붙기도 해서, 위 코드처럼 ObjectMapper의 <code>FAIL_ON_UNKNOWN_PROPERTIES</code>를 꺼 두고 모르는 필드는 무시하도록 했습니다.</p>
+<h2 id="5-검증과-재적재"><a href="#5-검증과-재적재" class="headerlink" title="5. 검증과 재적재"></a>5. 검증과 재적재</h2><h3 id="검증"><a href="#검증" class="headerlink" title="검증"></a>검증</h3><p>검증은 실제 앱 화면에서 이관된 게시글을 확인하는 방식으로 했고, 문제가 보이면 SQL로 직접 고쳤습니다.</p>
+<p>조금 더 체계적으로 하려면 건수와 샘플 데이터를 비교하는 방법이 있습니다. 변경 사항이 계속 들어오고 있어서 전체 건수는 조회하는 시점마다 차이가 나기 때문에 “특정 시각 이전에 생성된 게시글”처럼 더 이상 늘어나지 않는 범위로 잘라서 비교하고, 무작위로 뽑은 row를 양쪽에서 조회해서 필드별로 비교하면 됩니다. 이때 DMS 태스크의 CDC 지연(CloudWatch의 <code>CDCLatencySource</code>, <code>CDCLatencyTarget</code>)과 컨슈머 랙이 0 근처인지 먼저 확인해야, 차이가 버그 때문인지 아직 도착하지 않아서인지 구분할 수 있습니다.</p>
+<h3 id="재적재"><a href="#재적재" class="headerlink" title="재적재"></a>재적재</h3><p>변환 규칙을 잘못 작성했을 때 오프셋을 이전으로 되돌려 다시 처리하는 방법은 이 구조에는 맞지 않습니다. <code>load</code>와 <code>insert</code>는 이미 있는 row를 건너뛰기 때문에 같은 메시지를 다시 처리해도 고쳐지지 않습니다. 그래서 처음부터 다시 적재하는 절차를 아래와 같이 정리해 두었습니다.</p>
+<ol>
+<li>CDC 태스크를 중지합니다.</li>
+<li>토픽을 삭제하고 다시 만듭니다.</li>
+<li>새 테이블을 비우고(<code>TRUNCATE</code>) <code>AUTO_INCREMENT</code> 시작 값을 다시 지정합니다.</li>
+<li>Full Load 태스크를 실행합니다.</li>
+<li>Full Load가 끝난 지점부터 CDC 태스크를 시작합니다.</li>
+</ol>
+<h3 id="전환-순서"><a href="#전환-순서" class="headerlink" title="전환 순서"></a>전환 순서</h3><p>전환할 때는 먼저 기존 시스템으로 들어오는 쓰기를 막거나 새 시스템으로 돌리고, 지연과 랙이 0이 된 것을 확인한 다음 읽기를 새 시스템으로 옮기면 됩니다. DMS 태스크는 그 이후에 중지합니다. 쓰기가 남아 있는 상태에서 태스크를 먼저 중지하면 마지막 변경 사항이 새 시스템으로 넘어오지 않습니다.</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/AWS-DMS/" rel="tag"># AWS DMS</a>
+              <a href="/tags/CDC/" rel="tag"># CDC</a>
+              <a href="/tags/Kafka/" rel="tag"># Kafka</a>
+              <a href="/tags/%EB%8D%B0%EC%9D%B4%ED%84%B0-%EC%9D%B4%EA%B4%80/" rel="tag"># 데이터 이관</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/02/12/route53-istio-cutover/" rel="prev" title="Route53 가중치 라우팅과 Istio rewrite로 서버 통합하기">
+                  <i class="fa fa-angle-left"></i> Route53 가중치 라우팅과 Istio rewrite로 서버 통합하기
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/04/14/login-challenge-pipeline/" rel="next" title="로그인 후 추가 인증 처리 구조">
+                  로그인 후 추가 인증 처리 구조 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    
+  <div class="comments" id="disqus_thread">
+    <noscript>Please enable JavaScript to view the comments powered by Disqus.</noscript>
+  </div>
+  
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-user"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">박주홍</span>
+  </div>
+  <div class="powered-by">Powered by <a href="https://hexo.io/" rel="noopener" target="_blank">Hexo</a> & <a href="https://theme-next.js.org/muse/" rel="noopener" target="_blank">NexT.Muse</a>
+  </div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="Back to top">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+
+  <a href="https://github.com/doohong" class="github-corner" title="Follow me on GitHub" aria-label="Follow me on GitHub" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+<script class="next-config" data-name="disqus" type="application/json">{"enable":true,"shortname":"doohong-github-io","count":true,"i18n":{"disqus":"disqus"}}</script>
+<script src="/js/third-party/comments/disqus.js" defer></script>
+
+</body>
+</html>
